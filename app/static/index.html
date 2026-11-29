@@ -203,6 +203,8 @@
 
   /* benchmark and configuration */
   .grid-2 { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 20px; }
+  .picker { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 16px; }
+  .picker button[aria-pressed="true"] { background: var(--ink); color: var(--ink-text); border-color: var(--ink); }
   .badge-note { display: inline-block; padding: 1px 7px; border-radius: 4px; font-size: 12px;
                 background: var(--amber-bg); color: var(--amber); }
   .table-wrap { overflow-x: auto; }
@@ -1052,14 +1054,38 @@
       box.replaceChildren(panel);
       return;
     }
-    const gateway = data.runs.filter((run) => run.mode === "gateway");
-    const direct = data.runs.find((run) => run.mode === "direct");
+    const models = data.models;
+    const picker = element("div", "picker");
+    picker.setAttribute("role", "group");
+    picker.setAttribute("aria-label", "Model");
+    const detail = element("div", "stack");
+    const buttons = models.map((entry, index) => {
+      const button = element("button", "", entry.model);
+      button.type = "button";
+      button.addEventListener("click", () => select(index));
+      return button;
+    });
+    picker.append(...buttons);
+
+    function select(index) {
+      buttons.forEach((button, i) => button.setAttribute("aria-pressed", String(i === index)));
+      detail.replaceChildren(...modelPanels(models[index], data));
+    }
+
+    const compare = comparePanel(models);
+    box.replaceChildren(picker, detail, compare);
+    select(0);
+  }
+
+  function modelPanels(entry, data) {
+    const gateway = entry.runs.filter((run) => run.mode === "gateway");
+    const direct = entry.runs.find((run) => run.mode === "direct");
 
     const chartPanel = element("section", "panel");
     const head = element("div", "panel-head");
     head.append(element("h2", "", "Hit ratio, cost saved and false hits by threshold"));
     head.append(element("span", data.simulated ? "badge-note" : "",
-      data.simulated ? "Simulated provider" : `Provider: ${data.providers.join(", ")}`));
+      data.simulated ? "Simulated provider" : `Provider: ${entry.provider}`));
     const body = element("div", "panel-body");
     body.append(...benchmarkChart(gateway));
     body.append(element("p", "note",
@@ -1070,7 +1096,7 @@
     const tablePanel = element("section", "panel");
     const thead = element("div", "panel-head");
     thead.append(element("h2", "", "All runs"), element("span", "num",
-      `${direct ? direct.requests : gateway[0]?.requests} requests per run, commit ${data.commits.join(", ")}`));
+      `${direct ? direct.requests : gateway[0]?.requests} requests per run, commit ${entry.commits.join(", ")}`));
     const wrap = element("div", "table-wrap");
     const table = element("table");
     const headRow = element("tr");
@@ -1082,7 +1108,7 @@
     const header = element("thead");
     header.append(headRow);
     const rows = element("tbody");
-    for (const run of data.runs) {
+    for (const run of entry.runs) {
       const row = element("tr");
       row.append(element("td", "", run.mode === "direct" ? "No cache" : `Threshold ${run.threshold.toFixed(2)}`));
       row.append(element("td", "num r", pct(run.hit_ratio)));
@@ -1097,7 +1123,47 @@
     table.append(header, rows);
     wrap.append(table);
     tablePanel.append(thead, wrap);
-    box.replaceChildren(chartPanel, tablePanel);
+    return [chartPanel, tablePanel];
+  }
+
+  // The same figures for every model side by side: what the cache decides is the
+  // same whichever model answers, so what differs is how long a miss takes.
+  function comparePanel(models) {
+    const panel = element("section", "panel");
+    const head = element("div", "panel-head");
+    head.append(element("h2", "", "Models side by side"),
+                element("span", "num", "hit ratio / false hits, and miss p50"));
+    const wrap = element("div", "table-wrap");
+    const table = element("table");
+    const runs = models[0].runs;
+    const headRow = element("tr");
+    headRow.append(element("th", "", "Model"));
+    for (const run of runs) {
+      headRow.append(element("th", "r", run.mode === "direct" ? "No cache" : `Threshold ${run.threshold.toFixed(2)}`));
+    }
+    const header = element("thead");
+    header.append(headRow);
+    const rows = element("tbody");
+    for (const entry of models) {
+      const row = element("tr");
+      row.append(element("td", "", entry.model));
+      for (const run of runs) {
+        const mine = entry.runs.find((r) => r.label === run.label);
+        const text = !mine ? "" : mine.mode === "direct"
+          ? `${ms(mine.miss_p50_ms)} miss`
+          : `${pct(mine.hit_ratio)} / ${pct(mine.false_hit_rate)}, ${ms(mine.miss_p50_ms)} miss`;
+        row.append(element("td", "num r", text));
+      }
+      rows.append(row);
+    }
+    table.append(header, rows);
+    wrap.append(table);
+    const body = element("div", "panel-body");
+    body.append(element("p", "note",
+      "Only models that returned real answers are shown. A model that returns empty answers, such as a " +
+      "reasoning model cut off by a short token limit, cannot be scored for false hits."));
+    panel.append(head, wrap, body);
+    return panel;
   }
 
   /* ---------- configuration tab ---------- */

@@ -51,8 +51,10 @@ def test_without_keys_the_config_says_none_are_set(client: TestClient) -> None:
 def test_the_committed_benchmark_is_served(client: TestClient) -> None:
     body = client.get("/benchmark").json()
     assert body == json.loads(info.BENCHMARK.read_text())
-    labels = [run["label"] for run in body["runs"]]
-    assert labels[0] == "direct" and len(labels) >= 2
+    assert body["models"], "at least one model's sweep is published"
+    for entry in body["models"]:
+        labels = [run["label"] for run in entry["runs"]]
+        assert labels[0] == "direct" and len(labels) >= 2
     assert isinstance(body["simulated"], bool)
 
 

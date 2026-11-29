@@ -101,6 +101,32 @@ def summary(runs: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
+def models_summary(by_model: dict[str, list[dict[str, Any]]]) -> dict[str, Any]:
+    """Several models' sweeps in one document, for a page that lets the reader pick one.
+
+    Each model keeps its own direct run, because cost saved is measured against
+    the baseline of the model that answered, not against another model's.
+    """
+    if not by_model:
+        raise ValueError("no models to report")
+    every = [run for runs in by_model.values() for run in runs]
+    return {
+        "simulated": any(run["simulated"] for run in every),
+        "commits": sorted({run["commit"] for run in every}),
+        "models": [
+            {"model": name, "provider": runs[0].get("provider", "mock"), **summary(runs)}
+            for name, runs in by_model.items()
+        ],
+    }
+
+
+def group_by_model(paths: list[Path]) -> dict[str, list[dict[str, Any]]]:
+    """Harness records grouped by the model that answered, each group in report order."""
+    records = load_runs(paths)
+    names = sorted({run.get("model", "mock") for run in records})
+    return {name: [r for r in records if r.get("model", "mock") == name] for name in names}
+
+
 def markdown(runs: list[dict[str, Any]], chart: str | None = None) -> str:
     """The report as Markdown: provenance, the table, and an honest note on what it is."""
     rows = table(runs)
@@ -163,10 +189,20 @@ def svg(runs: list[dict[str, Any]]) -> str:
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="Build the benchmark report from harness runs.")
     parser.add_argument("runs", nargs="+", type=Path, help="JSON records written by the harness")
-    parser.add_argument("--out", type=Path, required=True, help="Markdown file to write")
+    parser.add_argument("--out", type=Path, help="Markdown file to write")
     parser.add_argument("--json", type=Path, help="also write the numbers as JSON, for a page")
+    parser.add_argument("--models-json", type=Path,
+                        help="write one JSON with a sweep per model")
     args = parser.parse_args(argv)
 
+    if args.models_json:
+        combined = models_summary(group_by_model(args.runs))
+        args.models_json.write_text(json.dumps(combined, indent=2) + "\n")
+        print(f"wrote {args.models_json}")
+        if not args.out:
+            return
+    if not args.out:
+        parser.error("--out is required unless --models-json is given")
     runs = load_runs(args.runs)
     if args.json:
         args.json.write_text(json.dumps(summary(runs), indent=2) + "\n")
