@@ -60,6 +60,9 @@ class RequestOutcome:
     latency_ms: float | None = None
     routed_model: str | None = None
     routing_reason: str | None = None
+    # Tokens spent checking a similar stored question, and what the check decided.
+    verification_tokens: int = 0
+    check: str | None = None
 
 
 def breaker_state_of(state: Any) -> str:
