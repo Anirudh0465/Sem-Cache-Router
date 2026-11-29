@@ -94,6 +94,19 @@ def test_an_upload_has_its_own_larger_size_cap(client: TestClient, settings: Set
     assert upload(client, big_but_allowed).status_code != 413
     too_big = upload(client, b"\x00" * 6000)
     assert too_big.status_code == 413 and too_big.json()["error"]["code"] == "REQUEST_TOO_LARGE"
+    # The message gives the limit in megabytes too, so a person can compare it with their file.
+    assert "5000 bytes (0.0 MB)" in too_big.json()["error"]["message"]
+
+
+def test_the_too_large_message_names_the_limit_in_megabytes(
+    client: TestClient, settings: Settings
+) -> None:
+    client.app.state.settings = settings.model_copy(  # type: ignore[attr-defined]
+        update={"max_attachment_bytes": 3_145_728}
+    )
+    refused = upload(client, b"\x00" * 3_200_000)
+    assert refused.status_code == 413
+    assert "3145728 bytes (3.0 MB)" in refused.json()["error"]["message"]
 
 
 def test_chat_requests_keep_the_smaller_cap(client: TestClient, settings: Settings) -> None:

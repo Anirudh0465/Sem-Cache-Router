@@ -129,12 +129,17 @@ def _replay(body: bytes, receive: Receive) -> Receive:
     return replay
 
 
+def _megabytes(size: int) -> str:
+    """A byte count in words a person can compare with the size of their file."""
+    return f"{size / 1_048_576:.1f} MB"
+
+
 async def _reject(scope: Scope, receive: Receive, send: Send, limit: int) -> None:
     """Answer 413 in the documented error envelope."""
     response = error_response(
         413,
         ErrorCode.REQUEST_TOO_LARGE,
-        f"Request body exceeds the limit of {limit} bytes.",
+        f"Request body exceeds the limit of {limit} bytes ({_megabytes(limit)}).",
         request_id(Request(scope)),
     )
     await response(scope, receive, send)

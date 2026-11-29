@@ -157,3 +157,16 @@ async def test_process_refuses_what_it_does_not_understand(data: bytes) -> None:
 def test_an_encrypted_pdf_is_refused_with_a_reason() -> None:
     with pytest.raises(AttachmentError, match="encrypted"):
         read_pdf(encrypted_pdf(), max_pages=30, max_characters=1000)
+
+
+async def test_the_summary_carries_a_short_preview_of_a_pdf_and_none_of_an_image() -> None:
+    long_text = "word " * 400
+    processed = await process(pdf([long_text]), "long.pdf", count_tokens=counted,
+                              max_pages=30, max_characters=5000)
+    preview = processed.summary()["preview"]
+    assert isinstance(preview, str) and preview.startswith("word word")
+    assert 0 < len(preview) <= 600
+    assert "text" not in processed.summary()
+    image = await process(png(4, 4), "tiny.png", count_tokens=counted, max_pages=30,
+                          max_characters=1000)
+    assert image.summary()["preview"] == ""
