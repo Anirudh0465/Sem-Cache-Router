@@ -100,6 +100,7 @@ async def build_semantic_cache(settings: Settings) -> SemanticCache:
         reconnect_seconds=settings.chroma_reconnect_seconds,
         timeout_seconds=settings.chroma_timeout_seconds,
         negation_guard=settings.semantic_negation_guard,
+        verify_floor=settings.semantic_verify_floor if settings.semantic_verify else None,
     )
 
 
