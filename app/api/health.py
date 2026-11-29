@@ -12,6 +12,7 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, Request
+from fastapi.responses import PlainTextResponse
 
 router = APIRouter(tags=["health"])
 
@@ -74,3 +75,12 @@ async def get_metrics(request: Request) -> dict[str, Any]:
     each test gets its own instance and counters never leak between cases.
     """
     return request.app.state.metrics.snapshot()
+
+
+@router.get("/metrics/prometheus", response_class=PlainTextResponse)
+async def get_metrics_prometheus(request: Request) -> PlainTextResponse:
+    """The same counters as /metrics in the Prometheus text format, for a scraper."""
+    return PlainTextResponse(
+        request.app.state.metrics.prometheus(),
+        media_type="text/plain; version=0.0.4; charset=utf-8",
+    )
