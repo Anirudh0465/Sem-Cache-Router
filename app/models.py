@@ -115,6 +115,10 @@ class TokenReport(BaseModel):
     estimated is what the gateway reserved before calling anything: the prompt counted
     with a tokenizer plus the allowance for a reply. Putting it beside total shows how
     close the guess was. It is None when the rate limiter is switched off.
+
+    verification is what checking a similar question cost: tokens spent asking a model
+    whether a stored answer fits. It is billed, on a hit and on a rejection, so saved on a
+    hit is the answer's tokens before that cost is taken off.
     """
 
     prompt: int
@@ -124,6 +128,7 @@ class TokenReport(BaseModel):
     billed: int
     saved: int
     estimated: int | None = None
+    verification: int = 0
     files: list[AttachmentTokens] = Field(default_factory=list)
 
 
@@ -147,6 +152,10 @@ class ChatCompletionResponse(BaseModel):
     # The model that produced this answer. On a cache hit it can differ from the model
     # asked for, when answers are shared across models; see cache_across_models.
     semcache_answered_by: str | None = None
+    # Whether a similar stored question was put to a check before this answer was chosen:
+    # confirmed means the check agreed and the stored answer was served, rejected means it
+    # disagreed and the model answered afresh. None when no check was made.
+    semcache_check: Literal["confirmed", "rejected"] | None = None
 
 
 class ErrorDetail(BaseModel):
