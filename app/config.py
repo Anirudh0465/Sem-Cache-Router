@@ -211,6 +211,14 @@ class Settings(BaseSettings):
     # that bills by the token.
     max_request_bytes: int = Field(default=1_048_576, gt=0)
 
+    # Uploaded images and PDFs (POST /v1/attachments). The body cap there is larger than
+    # for a chat request, since a file is bigger than a question, but it is still a
+    # cap: a PDF is parsed on the gateway's CPU, and on a small host that is the
+    # cost to bound. Only the extracted text of a PDF is kept, never the file.
+    max_attachment_bytes: int = Field(default=3_145_728, gt=0)
+    max_pdf_pages: int = Field(default=30, gt=0)
+    max_pdf_characters: int = Field(default=100_000, gt=0)
+
     # Provider credentials. Read unprefixed, because that is the name the
     # provider SDKs and every deployment guide already use. Optional because
     # the stub needs neither, and absent means the corresponding adapter
