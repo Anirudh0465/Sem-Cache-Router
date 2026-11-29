@@ -237,8 +237,14 @@ class SemanticCache:
         messages: list[Message],
         entry_id: str,
         response_body: dict[str, Any],
+        *,
+        scope: str = "",
     ) -> None:
         """Index a provider response against its prompt embedding.
+
+        scope names the files the prompt came with, or is empty for a plain question. It
+        is stored with the entry, and a search only sees entries of its own scope, so a
+        question can never be answered from an entry made with different files.
 
         Uses Tier 1's entry id as the document id, so a hit in either tier
         traces to the same origin request. Expiry is a timestamp in the metadata,
@@ -251,6 +257,7 @@ class SemanticCache:
             "model": model,
             "created_at": now,
             "expires_at": now + self._ttl_seconds,
+            "scope": scope,
             "response_body": json.dumps(response_body),
         }
         await self._call(
@@ -261,7 +268,9 @@ class SemanticCache:
             metadatas=[metadata],
         )
 
-    async def search_with_status(self, model: str, messages: list[Message]) -> Tier2Result:
+    async def search_with_status(
+        self, model: str, messages: list[Message], *, scope: str = ""
+    ) -> Tier2Result:
         """Return the nearest live entry and whether Chroma was reachable.
 
         Expired entries are filtered out in the query itself, so one is never
@@ -272,6 +281,8 @@ class SemanticCache:
         so the caller can record the degradation rather than treating it as a
         routine miss. search() delegates here and discards the status, so
         existing callers need no change.
+
+        Only entries of the same scope are considered; see add().
         """
         text = prompt_text(messages)
         vector = await self._embedder.encode(text)
@@ -279,7 +290,13 @@ class SemanticCache:
             "query",
             query_embeddings=[vector],
             n_results=1,
-            where={"$and": [{"model": model}, {"expires_at": {"$gt": self._clock()}}]},
+            where={
+                "$and": [
+                    {"model": model},
+                    {"scope": scope},
+                    {"expires_at": {"$gt": self._clock()}},
+                ]
+            },
             include=["metadatas", "distances", "documents"],
         )
         if result is UNAVAILABLE:
