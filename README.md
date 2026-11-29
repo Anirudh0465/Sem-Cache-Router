@@ -200,6 +200,8 @@ Every request emits a span, following the OpenTelemetry `gen_ai` semantic conven
 
 Tracing rather than logging alone, because the interesting questions here are per request and comparative: which requests hit, at what similarity, at what cost, in which breaker state. A log line answers that for one request. A trace answers it for a distribution. Prompt text is logged only in a development configuration, since prompts are caller data.
 
+A live dashboard sits on top of the counters. `GET /metrics/prometheus` serves the same numbers as `/metrics` in the Prometheus text format, and `scripts/observability-up.sh` starts Prometheus and Grafana (`docker-compose.observability.yml`) with a provisioned **SemCache Router** dashboard at <http://localhost:3000>: hit ratio, requests per second by outcome, hit against miss latency, provider spend, and a panel for refusals, failovers and Tier 2 outages that should sit at zero. Replay the workload through a gateway talking to a real model and the dashboard shows the cache working as it happens. Grafana is for the aggregate over time; per request evidence, such as which hit served the wrong answer, is in LangSmith when `SEMCACHE_LANGSMITH_ENABLED` is on.
+
 Counters on the metrics endpoint feed the benchmark report directly, so the harness reads the same numbers the service reports rather than computing a parallel version that could quietly disagree.
 
 ## Performance targets

@@ -174,6 +174,53 @@ class Metrics:
                 "latency_miss_p95_ms": self._percentile(self._miss_latencies, 0.95),
             }
 
+    def prometheus(self) -> str:
+        """The same counters as snapshot(), in the Prometheus text exposition format.
+
+        A second view of the same numbers, not a second set of counters: it is
+        built from snapshot(), so the JSON and the scrape can never disagree. Counters
+        are cumulative since the process started, which is what a Prometheus rate()
+        expects. The latency percentiles are gauges over the recent window and are
+        left out while there are no samples, so a graph shows a gap, not a false zero.
+        """
+        s = self.snapshot()
+        lines: list[str] = []
+
+        def metric(name: str, kind: str, help_text: str, samples: list[tuple[str, Any]]) -> None:
+            lines.extend([f"# HELP {name} {help_text}", f"# TYPE {name} {kind}"])
+            lines.extend(
+                f"{name}{labels} {value}" for labels, value in samples if value is not None
+            )
+
+        metric("semcache_cache_hits_total", "counter", "Requests served from the cache, by tier.",
+               [('{tier="1"}', s["tier1_hits"]), ('{tier="2"}', s["tier2_hits"])])
+        metric("semcache_cache_misses_total", "counter", "Requests that reached a provider.",
+               [("", s["misses"])])
+        metric("semcache_cache_bypassed_total", "counter", "Requests that skipped the cache.",
+               [("", s["cache_bypassed"])])
+        metric("semcache_tier2_unavailable_total", "counter", "Requests that found Tier 2 down.",
+               [("", s["tier2_unavailable"])])
+        metric("semcache_throttled_requests_total", "counter", "Requests the rate limiter refused.",
+               [("", s["throttled_requests"])])
+        metric("semcache_breaker_failovers_total", "counter", "Requests rerouted by the breaker.",
+               [("", s["breaker_failovers"])])
+        metric("semcache_tier2_evicted_total", "counter", "Expired Tier 2 entries removed.",
+               [("", s["tier2_evicted_total"])])
+        metric("semcache_provider_spend_usd_total", "counter", "Provider cost, in US dollars.",
+               [("", s["total_provider_spend_usd"])])
+        metric("semcache_routed_requests_total", "counter", "Requests by model routing outcome.",
+               [('{route="cheap"}', s["routed_cheap"]),
+                ('{route="unchanged"}', s["routed_unchanged"])])
+        metric("semcache_hit_ratio", "gauge", "Cache hits over cacheable requests, since start.",
+               [("", s["hit_ratio"])])
+        metric("semcache_latency_ms", "gauge", "Request latency over the recent window, in ms.", [
+            ('{outcome="hit",quantile="0.5"}', s["latency_hit_p50_ms"]),
+            ('{outcome="hit",quantile="0.95"}', s["latency_hit_p95_ms"]),
+            ('{outcome="miss",quantile="0.5"}', s["latency_miss_p50_ms"]),
+            ('{outcome="miss",quantile="0.95"}', s["latency_miss_p95_ms"]),
+        ])
+        return "\n".join(lines) + "\n"
+
     @staticmethod
     def _percentile(samples: Sequence[float], pct: float) -> float | None:
         """Compute an exact percentile by linear interpolation over sorted samples.

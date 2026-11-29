@@ -29,6 +29,7 @@ group "single services"    redis-start redis-stop chroma-start chroma-stop gatew
 group "benchmark"          run-benchmark load-test
 group "demonstrations"     demo-tier1 demo-tier2 demo-negation demo-degradation demo-hang demo-failover demo-limiter adversarial demo-all
 group "containers"         compose-up compose-down demo-persistence
+group "dashboard"          observability-up observability-down
 group "this list"          help
 
 echo

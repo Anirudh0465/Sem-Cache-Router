@@ -1,0 +1,453 @@
+{
+  "uid": "semcache",
+  "title": "SemCache Router",
+  "tags": [
+    "semcache"
+  ],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "5s",
+  "time": {
+    "from": "now-15m",
+    "to": "now"
+  },
+  "editable": true,
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Hit ratio",
+      "description": "Cache hits over cacheable requests since the gateway started.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "semcache-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "semcache-prometheus"
+          },
+          "expr": "semcache_hit_ratio",
+          "legendFormat": "",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "max": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "area"
+      }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Requests served",
+      "description": "Hits plus misses.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "semcache-prometheus"
+      },
+      "gridPos": {
+        "x": 6,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "semcache-prometheus"
+          },
+          "expr": "sum(semcache_cache_hits_total)+sum(semcache_cache_misses_total)",
+          "legendFormat": "",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "area"
+      }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Provider calls avoided",
+      "description": "Each cache hit is a call the provider never saw.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "semcache-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "semcache-prometheus"
+          },
+          "expr": "sum(semcache_cache_hits_total)",
+          "legendFormat": "",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "area"
+      }
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Provider spend",
+      "description": "Tokens priced at the gateway's rates, for misses only.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "semcache-prometheus"
+      },
+      "gridPos": {
+        "x": 18,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "semcache-prometheus"
+          },
+          "expr": "semcache_provider_spend_usd_total",
+          "legendFormat": "",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyUSD"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "area"
+      }
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Requests per second by outcome",
+      "description": "What the cache is doing right now.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "semcache-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "semcache-prometheus"
+          },
+          "expr": "sum(rate(semcache_cache_hits_total{tier=\"1\"}[30s]))",
+          "legendFormat": "exact hit (tier 1)",
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "semcache-prometheus"
+          },
+          "expr": "sum(rate(semcache_cache_hits_total{tier=\"2\"}[30s]))",
+          "legendFormat": "semantic hit (tier 2)",
+          "refId": "B"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "semcache-prometheus"
+          },
+          "expr": "sum(rate(semcache_cache_misses_total[30s]))",
+          "legendFormat": "miss (provider call)",
+          "refId": "C"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 10
+          }
+        },
+        "overrides": []
+      },
+      "options": {}
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Hit ratio over the last minute",
+      "description": "Windowed, so it shows the cache warming up rather than a lifetime average.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "semcache-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 4,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "semcache-prometheus"
+          },
+          "expr": "sum(increase(semcache_cache_hits_total[1m])) / (sum(increase(semcache_cache_hits_total[1m])) + sum(increase(semcache_cache_misses_total[1m])))",
+          "legendFormat": "hit ratio",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 10
+          },
+          "min": 0,
+          "max": 1
+        },
+        "overrides": []
+      },
+      "options": {}
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Latency, hits against misses",
+      "description": "A hit is a lookup, a miss is a model call, so they are shown apart.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "semcache-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 12,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "semcache-prometheus"
+          },
+          "expr": "semcache_latency_ms{outcome=\"hit\",quantile=\"0.5\"}",
+          "legendFormat": "hit p50",
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "semcache-prometheus"
+          },
+          "expr": "semcache_latency_ms{outcome=\"hit\",quantile=\"0.95\"}",
+          "legendFormat": "hit p95",
+          "refId": "B"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "semcache-prometheus"
+          },
+          "expr": "semcache_latency_ms{outcome=\"miss\",quantile=\"0.5\"}",
+          "legendFormat": "miss p50",
+          "refId": "C"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "semcache-prometheus"
+          },
+          "expr": "semcache_latency_ms{outcome=\"miss\",quantile=\"0.95\"}",
+          "legendFormat": "miss p95",
+          "refId": "D"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 10
+          }
+        },
+        "overrides": []
+      },
+      "options": {}
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Cumulative provider spend",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "semcache-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 12,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "semcache-prometheus"
+          },
+          "expr": "semcache_provider_spend_usd_total",
+          "legendFormat": "spend",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyUSD",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 10
+          }
+        },
+        "overrides": []
+      },
+      "options": {}
+    },
+    {
+      "id": 9,
+      "type": "timeseries",
+      "title": "Trouble: refusals, failovers, Tier 2 outages",
+      "description": "Should sit at zero in a healthy run.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "semcache-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 20,
+        "w": 24,
+        "h": 6
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "semcache-prometheus"
+          },
+          "expr": "rate(semcache_throttled_requests_total[1m])",
+          "legendFormat": "rate limited",
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "semcache-prometheus"
+          },
+          "expr": "rate(semcache_breaker_failovers_total[1m])",
+          "legendFormat": "failed over",
+          "refId": "B"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "semcache-prometheus"
+          },
+          "expr": "rate(semcache_tier2_unavailable_total[1m])",
+          "legendFormat": "tier 2 unavailable",
+          "refId": "C"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "axisSoftMax": 1
+          },
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {}
+    }
+  ]
+}
