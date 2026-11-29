@@ -206,7 +206,7 @@ async def _serve(
             state, payload, attached, outcome, limiter, reservation, start
         )
         if cached_response is not None:
-            return cached_response
+            return _with_estimate(cached_response, reservation)
 
     # Step 6. Model routing. The routing result controls which model the provider
     # is asked for; the cache key still uses the model the caller requested.
@@ -246,13 +246,26 @@ async def _serve(
         # counted apart from misses so the hit ratio stays honest.
         metrics.record_bypass()
         outcome.cache_status = CacheStatus.BYPASS.value
-        return _respond(state, body, payload.model, CacheStatus.BYPASS, attached)
+        return _with_estimate(
+            _respond(state, body, payload.model, CacheStatus.BYPASS, attached), reservation
+        )
 
     await _store(state, payload, attached, provider_response, body)
     metrics.record_miss()
     metrics.record_latency(time.monotonic() - start, hit=False)
     outcome.cache_status = CacheStatus.MISS.value
-    return _respond(state, body, payload.model, CacheStatus.MISS, attached)
+    return _with_estimate(
+        _respond(state, body, payload.model, CacheStatus.MISS, attached), reservation
+    )
+
+
+def _with_estimate(
+    result: ChatCompletionResponse, reservation: Any
+) -> ChatCompletionResponse:
+    """Record what was reserved up front, so the caller can compare it with what was used."""
+    if reservation is not None and result.semcache_tokens is not None:
+        result.semcache_tokens.estimated = reservation.tokens
+    return result
 
 
 async def _attach(state: Any, payload: ChatCompletionRequest) -> Attached:
