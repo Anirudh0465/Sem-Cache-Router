@@ -58,10 +58,20 @@ class BodySizeLimit:
         await self.app(scope, _replay(buffered, receive), send)
 
 
+ATTACHMENT_PATH = "/v1/attachments"
+
+
 def _limit_for(scope: Scope) -> int:
-    """The configured cap, from app.state if the lifespan has set it, else the environment."""
+    """The configured cap, from app.state if the lifespan has set it, else the environment.
+
+    An upload gets its own, larger cap: a file is bigger than a question.
+    """
     settings = getattr(scope["app"].state, "settings", None) or get_settings()
-    limit: int = settings.max_request_bytes
+    limit: int = (
+        settings.max_attachment_bytes
+        if scope.get("path") == ATTACHMENT_PATH
+        else settings.max_request_bytes
+    )
     return limit
 
 
