@@ -51,6 +51,12 @@ class Settings(BaseSettings):
     # is not a cosine similarity, and catching that at startup is cheaper than
     # discovering it as a cache that never hits.
     similarity_threshold: float = Field(default=0.90, ge=0.0, le=1.0)
+
+    # Whether an answer is reused whichever model is asked for. On, the same question
+    # asked of a second model is answered from the first model's stored answer, which is
+    # the point of a cache that exists so the same question is not paid for twice. Off,
+    # every model keeps its own answers. Either way a response says which model answered.
+    cache_across_models: bool = True
     cache_ttl_seconds: int = Field(default=3600, gt=0)
 
     # Admission control. Off by default, like Tier 2: with it off the gateway
