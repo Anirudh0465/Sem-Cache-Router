@@ -34,6 +34,7 @@ from app.limiter.estimator import TokenEstimator
 from app.models import ErrorCode
 from app.providers.factory import install_providers
 from app.request_limits import BodySizeLimit
+from app.telemetry.langsmith import LangSmithExporter
 from app.telemetry.metrics import Metrics
 from app.telemetry.tracing import install_tracing
 
@@ -179,9 +180,22 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         app.state.tracer_provider = provider
         owns_tracing = provider is not None
 
+    # LangSmith export, off unless asked for. A test or caller may seed its own.
+    owns_langsmith = False
+    if getattr(app.state, "langsmith", None) is None and settings.langsmith_enabled:
+        app.state.langsmith = LangSmithExporter(
+            api_key=str(settings.langsmith_api_key),
+            project=settings.langsmith_project,
+            endpoint=settings.langsmith_endpoint,
+        )
+        app.state.langsmith.start()
+        owns_langsmith = True
+
     try:
         yield
     finally:
+        if owns_langsmith:
+            await app.state.langsmith.stop()
         await stop_eviction(eviction_task)
         if owns_tracing and app.state.tracer_provider is not None:
             app.state.tracer_provider.shutdown()

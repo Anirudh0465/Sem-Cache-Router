@@ -134,6 +134,7 @@ async def create_chat_completion(
                 outcome,
                 messages=payload.messages,
                 log_prompts=state.settings.log_prompts,
+                langsmith=getattr(state, "langsmith", None),
             )
 
 
