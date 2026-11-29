@@ -56,6 +56,15 @@ UNAVAILABLE: Any = object()
 ClientFactory = Callable[[], Any]
 
 
+def _answered_by(metadata: Any) -> str:
+    """The model that produced a stored answer, read from the response kept with it."""
+    try:
+        body = json.loads(str(metadata.get("response_body", "{}")))
+    except ValueError:
+        return str(metadata.get("model", ""))
+    return str(body.get("semcache_answered_by") or metadata.get("model", ""))
+
+
 @dataclass(frozen=True)
 class SemanticHit:
     """A cached answer, the score that justified serving it, and where it came from.
@@ -377,6 +386,7 @@ class SemanticCache:
         rows = [
             {
                 "question": one_line(str(document)),
+                "model": _answered_by(meta),
                 "with_files": bool(meta.get("scope")),
                 "created_at": float(str(meta.get("created_at", 0.0))),
                 "expires_at": float(str(meta.get("expires_at", 0.0))),
