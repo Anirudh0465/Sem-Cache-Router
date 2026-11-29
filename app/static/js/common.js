@@ -56,13 +56,20 @@ export async function getJSON(url) {
 
 /* One chat request, described: where the answer came from or why there was none.
    A 429 carries the wait in its Retry-After header. */
-export async function send(question, { bypass = false, attachments = [], model = chosenModel(), history = [] } = {}) {
+// A reply is capped so a small model cannot ramble: it finishes sooner, burns fewer tokens,
+// and the gateway's estimate (which prices the reply by this cap) is closer to the truth.
+const REPLY_LIMIT = 300;
+
+export async function send(
+  question,
+  { bypass = false, attachments = [], model = chosenModel(), history = [], maxTokens = REPLY_LIMIT } = {},
+) {
   const started = performance.now();
-  const result = { question, model, status: "error", answer: "", similarity: null, tokens: null,
+  const result = { question, model, answeredBy: null, status: "error", answer: "", similarity: null, tokens: null,
                    left: null, wait: null, ms: 0, files: attachments.length };
   const headers = { "Content-Type": "application/json", ...KEY };
   if (bypass) headers["Cache-Control"] = "no-cache";
-  const request = { model, messages: [...history, { role: "user", content: question }] };
+  const request = { model, max_tokens: maxTokens, messages: [...history, { role: "user", content: question }] };
   if (attachments.length) request.attachments = attachments;
   try {
     const response = await fetch("/v1/chat/completions", {
@@ -75,6 +82,7 @@ export async function send(question, { bypass = false, attachments = [], model =
       result.answer = body.choices[0].message.content;
       result.similarity = body.semcache_similarity;
       result.tokens = body.semcache_tokens;
+      result.answeredBy = body.semcache_answered_by;
     } else if (response.status === 429) {
       result.status = "throttled";
       result.wait = response.headers.get("retry-after");
