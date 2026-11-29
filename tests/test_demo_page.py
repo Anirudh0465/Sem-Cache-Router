@@ -151,3 +151,8 @@ def test_replies_are_capped_and_the_model_picker_is_locked_while_waiting() -> No
     script = (STATIC / "js" / "try.js").read_text()
     assert '$("model").disabled = true' in script and '$("model").disabled = false' in script
     assert '$("model").value = chosenModel()' in script
+
+
+def test_the_console_asks_for_short_answers_and_the_page_can_opt_out() -> None:
+    common = (STATIC / "js" / "common.js").read_text()
+    assert "BREVITY" in common and "brief = true" in common and "brief ? [BREVITY] : []" in common
