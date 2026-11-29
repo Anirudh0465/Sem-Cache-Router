@@ -7,7 +7,6 @@
 # Handles both ways scripts/observability-up.sh may have started them.
 source "$(dirname "$0")/common.sh"
 
-cd "$ROOT"
 docker_cmd() {
   if docker info >/dev/null 2>&1; then docker "$@"; else sudo -n docker "$@"; fi
 }

@@ -12,7 +12,6 @@
 # stays the reference for what runs; keep the two in step.
 source "$(dirname "$0")/common.sh"
 
-cd "$ROOT"
 PROM_IMAGE=prom/prometheus:v2.55.1
 GRAFANA_IMAGE=grafana/grafana:11.3.0
 
