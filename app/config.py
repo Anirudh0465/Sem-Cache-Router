@@ -10,13 +10,13 @@
 from __future__ import annotations
 
 from functools import lru_cache
-from typing import Literal
+from typing import Literal, get_args
 from urllib.parse import urlsplit
 
 from pydantic import AliasChoices, Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-ProviderName = Literal["stub", "openai", "anthropic"]
+ProviderName = Literal["stub", "openai", "anthropic", "gemini", "ollama"]
 
 
 class Settings(BaseSettings):
@@ -232,6 +232,16 @@ class Settings(BaseSettings):
         validation_alias=AliasChoices("ANTHROPIC_API_KEY", "SEMCACHE_ANTHROPIC_API_KEY"),
     )
 
+    # Gemini is reached through Google's OpenAI compatible endpoint, so one key and one
+    # URL are all it needs. Ollama needs only the address of the server, since a local
+    # model has no key.
+    gemini_api_key: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("GEMINI_API_KEY", "SEMCACHE_GEMINI_API_KEY"),
+    )
+    gemini_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai"
+    ollama_base_url: str | None = None
+
     # Where the adapters send requests. Settings rather than constants so a
     # deployment can go through a proxy or a compatible endpoint, and so a test or
     # a demo can point the real adapters at a local stand in without a single
@@ -244,6 +254,15 @@ class Settings(BaseSettings):
     # the request. Generous, because a long completion legitimately takes tens of
     # seconds; a limit tuned to the median would fail the requests that cost most.
     provider_timeout_seconds: float = Field(default=30.0, gt=0)
+
+    # Several providers at once. Off, one provider answers everything (primary_provider,
+    # with secondary_provider behind it). On, every provider that has credentials is
+    # built, and each request goes to the one that serves the model it names: gemini-*
+    # to Gemini, gpt-*, o1, o3 and o4 to OpenAI, claude-* to Anthropic, and anything else
+    # to Ollama when it is configured, and anything else is refused. model_routes adds
+    # "prefix=provider" pairs, comma separated, that are checked before those.
+    multi_provider_enabled: bool = False
+    model_routes: str = ""
 
     # The models the demo console offers in its picker, comma separated, first is the
     # default. The gateway forwards whatever model a caller names; this only says what the
@@ -296,19 +315,35 @@ class Settings(BaseSettings):
             return value.rstrip("/") + "/v1/traces"
         return value
 
-    @field_validator("openai_base_url", "anthropic_base_url")
+    @field_validator("openai_base_url", "anthropic_base_url", "gemini_base_url", "ollama_base_url")
     @classmethod
-    def _provider_url_is_http(cls, value: str) -> str:
+    def _provider_url_is_http(cls, value: str | None) -> str | None:
         """Require an http or https URL, without a trailing slash.
 
         The adapters append a path to it, so a trailing slash would produce a
         double slash that some endpoints reject. Checked here so a typo fails at
-        startup, not on the first request that needs a provider.
+        startup, not on the first request that needs a provider. None is allowed for a
+        provider whose address is optional.
         """
+        if value is None:
+            return None
         parsed = urlsplit(value)
         if parsed.scheme not in ("http", "https") or not parsed.hostname:
             raise ValueError("a provider base URL must be an http or https URL")
         return value.rstrip("/")
+
+    @model_validator(mode="after")
+    def _model_routes_are_well_formed(self) -> Settings:
+        """Refuse a route that is not prefix=provider, or names a provider that does not exist."""
+        known = set(get_args(ProviderName)) - {"stub"}
+        for entry in filter(None, (part.strip() for part in self.model_routes.split(","))):
+            prefix, _, provider = entry.partition("=")
+            if not prefix.strip() or provider.strip() not in known:
+                raise ValueError(
+                    f"model_routes entry {entry!r} must look like prefix=provider, "
+                    f"with a provider from {sorted(known)}"
+                )
+        return self
 
     @model_validator(mode="after")
     def _routing_cheap_model_required_when_enabled(self) -> Settings:
