@@ -37,6 +37,7 @@ from typing import Any
 
 from fastapi import APIRouter, Request, Response
 
+from app.attachments import Attached, AttachmentStore, augment, scope_of
 from app.auth import require_api_key
 from app.cache.semantic_cache import SemanticHit, Tier2Result
 from app.errors import GatewayError, request_id
@@ -49,6 +50,7 @@ from app.models import (
     Choice,
     ErrorCode,
     ProviderResponse,
+    TokenReport,
     Usage,
 )
 from app.providers.base import ProviderError
@@ -108,7 +110,12 @@ async def create_chat_completion(
 
 
 async def _admit(
-    state: Any, limiter: Any, api_key: str, payload: ChatCompletionRequest, response: Response
+    state: Any,
+    limiter: Any,
+    api_key: str,
+    payload: ChatCompletionRequest,
+    response: Response,
+    extra_tokens: int = 0,
 ) -> Reservation:
     """Reserve the request's estimated tokens, or refuse it with the reason.
 
@@ -129,6 +136,8 @@ async def _admit(
         estimate = state.provider.estimate_tokens(payload.messages) + (
             reply if payload.max_tokens is None else payload.max_tokens
         )
+
+    estimate += extra_tokens        # attached images, which the text estimate cannot see
 
     try:
         admission = await limiter.reserve(api_key, estimate)
@@ -173,17 +182,29 @@ async def _serve(
     # identity the limiter will charge against.
     api_key = require_api_key(request)
 
+    # Attached files are written into the last user message from here on, so the
+    # cache key, the token estimate and the provider all see them. The question as
+    # the user asked it is kept, because the semantic tier embeds that.
+    attached = await _attach(state, payload)
+    payload = payload.model_copy(
+        update={"messages": augment(payload.messages, attached.files)}
+    )
+
     # Step 3. Admission control, before anything that costs work. None when the
     # limiter is switched off, and then every request is admitted as before.
     limiter = getattr(state, "limiter", None)
     reservation = None
     if limiter is not None:
-        reservation = await _admit(state, limiter, api_key, payload, response)
+        reservation = await _admit(
+            state, limiter, api_key, payload, response, attached.image_tokens
+        )
 
     # Steps 4 and 5, unless the caller asked to skip the cache.
     bypass = _bypasses_cache(request)
     if not bypass:
-        cached_response = await _lookup(state, payload, outcome, limiter, reservation, start)
+        cached_response = await _lookup(
+            state, payload, attached, outcome, limiter, reservation, start
+        )
         if cached_response is not None:
             return cached_response
 
@@ -225,13 +246,75 @@ async def _serve(
         # counted apart from misses so the hit ratio stays honest.
         metrics.record_bypass()
         outcome.cache_status = CacheStatus.BYPASS.value
-        return _from_cached(body, payload.model, CacheStatus.BYPASS)
+        return _respond(state, body, payload.model, CacheStatus.BYPASS, attached)
 
-    await _store(state, payload, provider_response, body)
+    await _store(state, payload, attached, provider_response, body)
     metrics.record_miss()
     metrics.record_latency(time.monotonic() - start, hit=False)
     outcome.cache_status = CacheStatus.MISS.value
-    return _from_cached(body, payload.model, CacheStatus.MISS)
+    return _respond(state, body, payload.model, CacheStatus.MISS, attached)
+
+
+async def _attach(state: Any, payload: ChatCompletionRequest) -> Attached:
+    """Load the files a request names, or refuse it if one is gone.
+
+    Uploads expire with the cache, so a file can be missing because it is old and not
+    because the id is wrong; the message says to upload it again.
+    """
+    ids = list(dict.fromkeys(payload.attachments))
+    if not ids:
+        return Attached(files=[], question=payload.messages, scope="")
+    store = AttachmentStore(state.redis, state.settings.cache_ttl_seconds)
+    files = []
+    for attachment_id in ids:
+        try:
+            found = await store.get(attachment_id)
+        except Exception as exc:
+            raise GatewayError(
+                ErrorCode.DEPENDENCY_UNAVAILABLE,
+                "The store is unreachable, so the attachments could not be read.",
+                status_code=503,
+            ) from exc
+        if found is None:
+            raise GatewayError(
+                ErrorCode.INVALID_REQUEST,
+                f"Attachment {attachment_id[:12]} was not found or has expired. "
+                "Upload it again.",
+                status_code=400,
+            )
+        files.append(found)
+    return Attached(files=files, question=payload.messages, scope=scope_of(ids))
+
+
+def _token_report(usage: Usage, status: CacheStatus, attached: Attached) -> TokenReport:
+    """What a request cost in tokens, and what the cache saved; see TokenReport."""
+    images = attached.image_tokens
+    total = usage.total_tokens + images
+    from_cache = status in (CacheStatus.EXACT_HIT, CacheStatus.SEMANTIC_HIT)
+    return TokenReport(
+        prompt=usage.prompt_tokens,
+        completion=usage.completion_tokens,
+        images=images,
+        total=total,
+        billed=0 if from_cache else total,
+        saved=total if from_cache else 0,
+        files=attached.listing(),
+    )
+
+
+def _respond(
+    state: Any,
+    body: dict[str, Any],
+    model: str,
+    status: CacheStatus,
+    attached: Attached,
+    *,
+    similarity: float | None = None,
+) -> ChatCompletionResponse:
+    """The response, with its token report, and the gateway wide token counters updated."""
+    report = _token_report(Usage.model_validate(body["usage"]), status, attached)
+    state.metrics.record_tokens(billed=report.billed, saved=report.saved)
+    return _from_cached(body, model, status, similarity=similarity, tokens=report)
 
 
 def _bypasses_cache(request: Request) -> bool:
@@ -247,6 +330,7 @@ def _bypasses_cache(request: Request) -> bool:
 async def _lookup(
     state: Any,
     payload: ChatCompletionRequest,
+    attached: Attached,
     outcome: RequestOutcome,
     limiter: Any,
     reservation: Any,
@@ -274,12 +358,14 @@ async def _lookup(
         metrics.record_tier1_hit()
         metrics.record_latency(time.monotonic() - start, hit=True)
         outcome.cache_status = CacheStatus.EXACT_HIT.value
-        return _from_cached(cached.response_body, payload.model, CacheStatus.EXACT_HIT)
+        return _respond(
+            state, cached.response_body, payload.model, CacheStatus.EXACT_HIT, attached
+        )
 
     # Step 5. Tier 2, only after an exact miss, since embedding is the
     # expensive step and an exact repeat does not need it.
     with child_span("cache tier2 lookup", state):
-        semantic, tier2_status = await _lookup_tier2(state, payload)
+        semantic, tier2_status = await _lookup_tier2(state, payload, attached)
     outcome.tier2_status = tier2_status
     if tier2_status == "unavailable":
         metrics.record_tier2_unavailable()
@@ -289,17 +375,22 @@ async def _lookup(
         metrics.record_latency(time.monotonic() - start, hit=True)
         outcome.cache_status = CacheStatus.SEMANTIC_HIT.value
         outcome.similarity = semantic.similarity
-        return _from_cached(
+        return _respond(
+            state,
             semantic.response_body,
             payload.model,
             CacheStatus.SEMANTIC_HIT,
+            attached,
             similarity=semantic.similarity,
         )
     return None
 
 
 async def _store(
-    state: Any, payload: ChatCompletionRequest, provider_response: ProviderResponse,
+    state: Any,
+    payload: ChatCompletionRequest,
+    attached: Attached,
+    provider_response: ProviderResponse,
     body: dict[str, Any],
 ) -> None:
     """Write a provider answer through to both tiers. An unreachable Tier 1 is a 503."""
@@ -318,7 +409,7 @@ async def _store(
             "Cache is unreachable, so the response could not be stored.",
             status_code=503,
         ) from exc
-    await _write_tier2(state, payload, entry.entry_id, body)
+    await _write_tier2(state, payload, attached, entry.entry_id, body)
 
 
 async def _complete(
@@ -371,7 +462,7 @@ async def _release_for_hit(limiter: Any, reservation: Any) -> None:
 
 
 async def _lookup_tier2(
-    state: Any, payload: ChatCompletionRequest
+    state: Any, payload: ChatCompletionRequest, attached: Attached
 ) -> tuple[SemanticHit | None, str | None]:
     """Search the semantic cache; return the hit and a status string.
 
@@ -389,8 +480,9 @@ async def _lookup_tier2(
     if semantic_cache is None:
         return None, "disabled"
     try:
+        # The question alone, scoped to its files; see Attached.
         result: Tier2Result = await semantic_cache.search_with_status(
-            payload.model, payload.messages
+            payload.model, attached.question, scope=attached.scope
         )
     except Exception:
         log.warning("Tier 2 lookup failed; continuing to the provider", exc_info=True)
@@ -401,7 +493,11 @@ async def _lookup_tier2(
 
 
 async def _write_tier2(
-    state: Any, payload: ChatCompletionRequest, entry_id: str, body: dict[str, Any]
+    state: Any,
+    payload: ChatCompletionRequest,
+    attached: Attached,
+    entry_id: str,
+    body: dict[str, Any],
 ) -> None:
     """Index a fresh provider answer in the semantic cache, best effort.
 
@@ -413,7 +509,9 @@ async def _write_tier2(
     if semantic_cache is None:
         return
     try:
-        await semantic_cache.add(payload.model, payload.messages, entry_id, body)
+        await semantic_cache.add(
+            payload.model, attached.question, entry_id, body, scope=attached.scope
+        )
     except Exception:
         log.warning("Tier 2 write failed; the answer was still served", exc_info=True)
 
@@ -447,6 +545,7 @@ def _from_cached(
     status: CacheStatus,
     *,
     similarity: float | None = None,
+    tokens: TokenReport | None = None,
 ) -> ChatCompletionResponse:
     """Assemble the response, stamping how it was produced.
 
@@ -463,4 +562,5 @@ def _from_cached(
         usage=Usage.model_validate(body["usage"]),
         semcache_status=status,
         semcache_similarity=similarity,
+        semcache_tokens=tokens,
     )
