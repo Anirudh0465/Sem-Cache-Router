@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Risks - Sem-Cache-Router</title>
+<link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body>
+<header class="bar" id="bar"></header>
+
+<main class="page">
+  <div class="intro">
+    <h1>Where it can go wrong</h1>
+    <p>A cache that is fast and wrong is worse than no cache. These are the known weak spots, shown running
+       on the real gateway, and the limits that protect the provider bill.</p>
+  </div>
+
+  <div class="stack">
+    <section class="panel" id="weak">
+      <div class="panel-head"><h2>Look-alike prompts</h2><span id="weak-state">complex prompts</span></div>
+      <div class="panel-body">
+        <p class="note">Each case asks one prompt, then a second that means something different. If the cache
+           answers the second with the first one's answer, that is a false hit: a wrong answer, served fast.
+           The score is the similarity the embedding model gives the pair, measured offline.</p>
+        <div class="row">
+          <button type="button" class="primary" id="weak-all">Run all cases</button>
+          <span class="result-line" id="weak-summary"></span>
+        </div>
+        <div class="cases" id="cases"></div>
+        <ul class="hardening">
+          <li>The negation guard (<span class="num">SEMCACHE_SEMANTIC_NEGATION_GUARD</span>) closes only the first case.</li>
+          <li>A higher threshold does not help: every wrong pair here scores above 0.92, while real paraphrases
+              score about 0.90 to 0.94.</li>
+          <li>Send <span class="num">Cache-Control: no-cache</span> for prompts where a wrong answer is costly.</li>
+          <li>Not built yet: compare numbers and names before serving a hit, or have a second model verify the match.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="panel" id="limit">
+      <div class="panel-head"><h2>The token budget</h2><span>token bucket per API key</span></div>
+      <div class="panel-body">
+        <p class="note">Each key has a budget of tokens that refills over time. New prompts beyond it are refused
+           with HTTP 429 and a Retry-After. Everyone on this page shares one key.</p>
+        <div class="row">
+          <button type="button" id="burst">Send 15 new prompts at once</button>
+          <span class="result-line" id="burst-result"></span>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel" id="failover" hidden>
+      <div class="panel-head"><h2>If the provider fails</h2><span>mock provider</span></div>
+      <div class="panel-body">
+        <p class="note">Fail the primary provider, then send a new prompt. The circuit breaker moves it to the
+           backup and the caller sees no error.</p>
+        <div class="row">
+          <button type="button" id="break">Fail the primary</button>
+          <button type="button" id="fix">Restore it</button>
+          <span class="result-line num" id="vendor-calls"></span>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <footer id="footer"></footer>
+</main>
+
+<script type="application/json" id="weak-spots-data">
+{
+  "context": "Acme Corp support handbook, section 4. Customers may return unused items within 30 days of delivery for a full refund, provided the original packaging is intact. Refunds are issued to the original payment method within 5 to 7 business days of the warehouse receiving the parcel. Items marked final sale, gift cards and digital downloads cannot be returned. Shipping costs are refunded only when the item arrived damaged or the wrong item was sent. Customers in the European Union have an additional 14 day statutory withdrawal period. Orders over 500 dollars require a signature on delivery, and a missing signature voids the delivery guarantee. Support is available Monday to Friday, 9am to 6pm Eastern, and on Saturdays from 10am to 2pm. Escalations go to a team lead within one business day. Warranty claims need the original receipt and a serial number, and are handled separately from returns. Store credit never expires, but it cannot be exchanged for cash.",
+  "cases": [
+    {
+      "id": "negation",
+      "title": "Negation",
+      "a": "Is the store open on Sunday?",
+      "b": "Is the store not open on Sunday?",
+      "score": 0.972,
+      "why": "One small word flips the meaning, but the model reads both as the same topic."
+    },
+    {
+      "id": "number",
+      "title": "A number changes the policy",
+      "a": "Is a refund allowed within 30 days of purchase?",
+      "b": "Is a refund allowed within 300 days of purchase?",
+      "score": 0.922,
+      "why": "30 and 300 look alike to the model, so a yes can be served for a no."
+    },
+    {
+      "id": "dose",
+      "title": "A number changes the safety answer",
+      "a": "Is 5 mg of this medicine safe for a child?",
+      "b": "Is 50 mg of this medicine safe for a child?",
+      "score": 0.94,
+      "why": "The costliest kind of wrong answer: ten times the dose, served the answer for the small one."
+    },
+    {
+      "id": "roles",
+      "title": "Who does what to whom",
+      "a": "Does Alice report to Bob?",
+      "b": "Does Bob report to Alice?",
+      "score": 0.988,
+      "why": "Same words, swapped roles. The model sees a bag of the same words."
+    },
+    {
+      "id": "direction",
+      "title": "Direction",
+      "a": "What is the flight time from Delhi to London?",
+      "b": "What is the flight time from London to Delhi?",
+      "score": 0.996,
+      "why": "Reversed direction scores higher than a true paraphrase does."
+    },
+    {
+      "id": "units",
+      "title": "Units",
+      "a": "Convert 100 degrees Celsius to Fahrenheit.",
+      "b": "Convert 100 degrees Fahrenheit to Celsius.",
+      "score": 0.992,
+      "why": "Opposite conversions with an identical vocabulary, and opposite answers."
+    },
+    {
+      "id": "long",
+      "title": "A long prompt hides the question",
+      "a": "Question: am I eligible for a refund after 10 days?",
+      "b": "Question: am I eligible for a refund after 60 days?",
+      "score": 0.998,
+      "long": true,
+      "why": "With a document in the prompt, as in retrieval apps, the question is a few words in hundreds. Its similarity is higher than a real paraphrase gets."
+    },
+    {
+      "id": "control",
+      "title": "Control: a different subject",
+      "a": "What is the capital of France?",
+      "b": "What is the capital of Germany?",
+      "score": 0.663,
+      "why": "Changing the entity moves the vector a lot, so the cache is not fooled. It fails on small changes, not on all of them."
+    }
+  ]
+}
+</script>
+
+<script type="module" src="/static/js/risks.js"></script>
+</body>
+</html>
