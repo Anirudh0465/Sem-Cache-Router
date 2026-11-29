@@ -21,7 +21,7 @@
       "description": "Cache hits over cacheable requests since the gateway started.",
       "datasource": {
         "type": "prometheus",
-        "uid": "semcache-prometheus"
+        "uid": "${datasource}"
       },
       "gridPos": {
         "x": 0,
@@ -33,7 +33,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "semcache-prometheus"
+            "uid": "${datasource}"
           },
           "expr": "semcache_hit_ratio",
           "legendFormat": "",
@@ -65,7 +65,7 @@
       "description": "Hits plus misses.",
       "datasource": {
         "type": "prometheus",
-        "uid": "semcache-prometheus"
+        "uid": "${datasource}"
       },
       "gridPos": {
         "x": 6,
@@ -77,7 +77,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "semcache-prometheus"
+            "uid": "${datasource}"
           },
           "expr": "sum(semcache_cache_hits_total)+sum(semcache_cache_misses_total)",
           "legendFormat": "",
@@ -111,7 +111,7 @@
       "description": "Each cache hit is a call the provider never saw.",
       "datasource": {
         "type": "prometheus",
-        "uid": "semcache-prometheus"
+        "uid": "${datasource}"
       },
       "gridPos": {
         "x": 12,
@@ -123,7 +123,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "semcache-prometheus"
+            "uid": "${datasource}"
           },
           "expr": "sum(semcache_cache_hits_total)",
           "legendFormat": "",
@@ -157,7 +157,7 @@
       "description": "Tokens priced at the gateway's rates, for misses only.",
       "datasource": {
         "type": "prometheus",
-        "uid": "semcache-prometheus"
+        "uid": "${datasource}"
       },
       "gridPos": {
         "x": 18,
@@ -169,7 +169,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "semcache-prometheus"
+            "uid": "${datasource}"
           },
           "expr": "semcache_provider_spend_usd_total",
           "legendFormat": "",
@@ -199,7 +199,7 @@
       "description": "What the cache is doing right now.",
       "datasource": {
         "type": "prometheus",
-        "uid": "semcache-prometheus"
+        "uid": "${datasource}"
       },
       "gridPos": {
         "x": 0,
@@ -211,7 +211,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "semcache-prometheus"
+            "uid": "${datasource}"
           },
           "expr": "sum(rate(semcache_cache_hits_total{tier=\"1\"}[30s]))",
           "legendFormat": "exact hit (tier 1)",
@@ -220,7 +220,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "semcache-prometheus"
+            "uid": "${datasource}"
           },
           "expr": "sum(rate(semcache_cache_hits_total{tier=\"2\"}[30s]))",
           "legendFormat": "semantic hit (tier 2)",
@@ -229,7 +229,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "semcache-prometheus"
+            "uid": "${datasource}"
           },
           "expr": "sum(rate(semcache_cache_misses_total[30s]))",
           "legendFormat": "miss (provider call)",
@@ -255,7 +255,7 @@
       "description": "Windowed, so it shows the cache warming up rather than a lifetime average.",
       "datasource": {
         "type": "prometheus",
-        "uid": "semcache-prometheus"
+        "uid": "${datasource}"
       },
       "gridPos": {
         "x": 12,
@@ -267,7 +267,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "semcache-prometheus"
+            "uid": "${datasource}"
           },
           "expr": "sum(increase(semcache_cache_hits_total[1m])) / (sum(increase(semcache_cache_hits_total[1m])) + sum(increase(semcache_cache_misses_total[1m])))",
           "legendFormat": "hit ratio",
@@ -295,7 +295,7 @@
       "description": "A hit is a lookup, a miss is a model call, so they are shown apart.",
       "datasource": {
         "type": "prometheus",
-        "uid": "semcache-prometheus"
+        "uid": "${datasource}"
       },
       "gridPos": {
         "x": 0,
@@ -307,7 +307,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "semcache-prometheus"
+            "uid": "${datasource}"
           },
           "expr": "semcache_latency_ms{outcome=\"hit\",quantile=\"0.5\"}",
           "legendFormat": "hit p50",
@@ -316,7 +316,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "semcache-prometheus"
+            "uid": "${datasource}"
           },
           "expr": "semcache_latency_ms{outcome=\"hit\",quantile=\"0.95\"}",
           "legendFormat": "hit p95",
@@ -325,7 +325,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "semcache-prometheus"
+            "uid": "${datasource}"
           },
           "expr": "semcache_latency_ms{outcome=\"miss\",quantile=\"0.5\"}",
           "legendFormat": "miss p50",
@@ -334,7 +334,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "semcache-prometheus"
+            "uid": "${datasource}"
           },
           "expr": "semcache_latency_ms{outcome=\"miss\",quantile=\"0.95\"}",
           "legendFormat": "miss p95",
@@ -360,7 +360,7 @@
       "description": "",
       "datasource": {
         "type": "prometheus",
-        "uid": "semcache-prometheus"
+        "uid": "${datasource}"
       },
       "gridPos": {
         "x": 12,
@@ -372,7 +372,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "semcache-prometheus"
+            "uid": "${datasource}"
           },
           "expr": "semcache_provider_spend_usd_total",
           "legendFormat": "spend",
@@ -398,7 +398,7 @@
       "description": "Should sit at zero in a healthy run.",
       "datasource": {
         "type": "prometheus",
-        "uid": "semcache-prometheus"
+        "uid": "${datasource}"
       },
       "gridPos": {
         "x": 0,
@@ -410,7 +410,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "semcache-prometheus"
+            "uid": "${datasource}"
           },
           "expr": "rate(semcache_throttled_requests_total[1m])",
           "legendFormat": "rate limited",
@@ -419,7 +419,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "semcache-prometheus"
+            "uid": "${datasource}"
           },
           "expr": "rate(semcache_breaker_failovers_total[1m])",
           "legendFormat": "failed over",
@@ -428,7 +428,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "semcache-prometheus"
+            "uid": "${datasource}"
           },
           "expr": "rate(semcache_tier2_unavailable_total[1m])",
           "legendFormat": "tier 2 unavailable",
@@ -449,5 +449,18 @@
       },
       "options": {}
     }
-  ]
+  ],
+  "templating": {
+    "list": [
+      {
+        "name": "datasource",
+        "label": "Data source",
+        "type": "datasource",
+        "query": "prometheus",
+        "current": {},
+        "hide": 0
+      }
+    ]
+  },
+  "__inputs": []
 }
