@@ -35,7 +35,7 @@ from typing import Any
 
 from redis.asyncio import Redis
 
-from app.cache.keys import EXACT_PREFIX, make_key
+from app.cache.keys import EXACT_PREFIX, make_key, one_line
 from app.models import CacheEntry, Message
 
 
@@ -177,6 +177,30 @@ class ExactCache:
     async def count(self) -> int:
         """How many Tier 1 entries exist. Walks the keyspace with SCAN, never KEYS."""
         return sum([1 async for _ in self._redis.scan_iter(match=f"{EXACT_PREFIX}*", count=500)])
+
+    async def entries(self, limit: int) -> list[dict[str, Any]]:
+        """A readable view of up to limit stored entries, newest first, for the inspector.
+
+        Reads only: it does not count as a hit and never touches a TTL. The question is
+        the start of the stored prompt, on one line; the answer is not returned.
+        """
+        found: list[dict[str, Any]] = []
+        async for key in self._redis.scan_iter(match=f"{EXACT_PREFIX}*", count=500):
+            raw: Any = await _resolve(self._redis.hgetall(key))
+            stored = {str(field): str(value) for field, value in raw.items()}
+            if FIELD_ENTRY not in stored:
+                continue
+            entry = CacheEntry.model_validate_json(stored[FIELD_ENTRY])
+            found.append({
+                "question": one_line(entry.prompt_text),
+                "model": entry.model_used,
+                "tokens": entry.prompt_tokens + entry.completion_tokens,
+                "hits": int(stored.get(FIELD_HIT_COUNT, "0") or 0),
+                "created_at": entry.created_at.isoformat(),
+                "expires_at": entry.expires_at.isoformat(),
+            })
+        found.sort(key=lambda row: str(row["created_at"]), reverse=True)
+        return found[:limit]
 
     async def clear(self) -> int:
         """Delete every Tier 1 entry and return how many went.
