@@ -89,7 +89,9 @@ class FixedSemanticHit:
     async def search(self, model: str, messages: Any) -> SemanticHit:
         return self._make_hit()
 
-    async def search_with_status(self, model: str, messages: Any) -> Tier2Result:
+    async def search_with_status(
+        self, model: str, messages: Any, **options: Any
+    ) -> Tier2Result:
         return Tier2Result(hit=self._make_hit(), unavailable=False)
 
     async def add(self, *args: Any, **kwargs: Any) -> None:
