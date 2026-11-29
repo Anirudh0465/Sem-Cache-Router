@@ -22,6 +22,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from app.api import admin, attachments, chat, demo, health, info
+from app.api.demo import STATIC, NoCacheStatic
 from app.cache.embedder import OnnxEmbedder
 from app.cache.eviction import start_eviction, stop_eviction
 from app.cache.exact_cache import ExactCache
@@ -223,6 +224,7 @@ def create_app() -> FastAPI:
     app.include_router(admin.router)
     app.include_router(demo.router)
     app.include_router(info.router)
+    app.mount("/static", NoCacheStatic(directory=STATIC), name="static")
     app.add_middleware(BodySizeLimit)
 
     @app.exception_handler(RequestValidationError)

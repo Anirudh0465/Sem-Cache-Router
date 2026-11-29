@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Evidence - Sem-Cache-Router</title>
+<link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body>
+<header class="bar" id="bar"></header>
+
+<main class="page">
+  <div class="intro">
+    <h1>The evidence</h1>
+    <p>The benchmark results and the settings this gateway is running with.</p>
+  </div>
+
+  <div class="stack">
+    <h2 style="margin: 0; font-size: 16px">Benchmark</h2>
+    <p class="note" style="margin: -12px 0 0">A fixed set of 101 prompts (paraphrases, negation pairs and unrelated
+       questions) replayed with no cache, then through the gateway at three similarity thresholds. A false hit is
+       a cache hit that served the answer to a different question.</p>
+    <div class="stack" id="benchmark-body">
+      <div class="panel"><div class="panel-body faint">Loading...</div></div>
+    </div>
+
+    <h2 style="margin: 12px 0 0; font-size: 16px">Settings</h2>
+    <p class="note" style="margin: -12px 0 0">Read from <span class="num">GET /config</span>. Keys are never shown,
+       only whether one is set.</p>
+    <div class="grid-2" id="config-body">
+      <div class="panel"><div class="panel-body faint">Loading...</div></div>
+    </div>
+  </div>
+
+  <footer id="footer"></footer>
+</main>
+
+<script type="module" src="/static/js/evidence.js"></script>
+</body>
+</html>

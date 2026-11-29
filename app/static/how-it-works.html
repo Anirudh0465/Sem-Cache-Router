@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How it works - Sem-Cache-Router</title>
+<link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body>
+<header class="bar" id="bar"></header>
+
+<main class="page">
+  <div class="intro">
+    <h1>How a prompt is answered</h1>
+    <p>The gateway looks for an answer in cheaper places first, and only asks the provider when it has to.</p>
+  </div>
+
+  <div class="stack">
+    <section class="panel">
+      <div class="panel-head"><h2>The path of a request</h2><span id="path-note">Ask something on the first page to see its path.</span></div>
+      <div class="panel-body">
+        <div class="flow" id="flow">
+          <div class="node" data-node="client"><b>Client</b><small>your prompt</small></div>
+          <div class="link"></div>
+          <div class="node" data-node="gateway"><b>Gateway</b><small>key, budget</small></div>
+          <div class="link"></div>
+          <div class="node" data-node="redis"><b>Redis</b><small>exact match</small></div>
+          <div class="link"></div>
+          <div class="node" data-node="chroma"><b>Chroma</b><small>same meaning</small></div>
+          <div class="link"></div>
+          <div class="node" data-node="provider"><b>Provider</b><small>the LLM</small></div>
+        </div>
+        <p class="caption" id="path-caption"></p>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head"><h2>In order</h2><span>what happens to each prompt</span></div>
+      <div class="panel-body">
+        <ol class="steps">
+          <li><b>The gateway checks who is asking.</b> A key is needed, the request must be a sensible size,
+              and the caller must have token budget left. A caller over budget gets a 429 and a time to wait.</li>
+          <li><b>Attached files are already read.</b> When you attach a PDF, its text is extracted and its tokens
+              counted. An image's size is read and its tokens estimated. Both are kept for an hour, and the files
+              themselves are never stored.</li>
+          <li><b>Redis looks for the same prompt.</b> The prompt is tidied and fingerprinted, with any attached
+              files. The same prompt gets its stored answer back in about a millisecond.</li>
+          <li><b>The vector index looks for the same meaning.</b> The prompt becomes a list of numbers and the
+              nearest stored prompt is found. If it is close enough, its answer is served. With attached files,
+              only the question is compared, and only against answers given for the same files.</li>
+          <li><b>Otherwise the provider answers.</b> The call goes through a circuit breaker, with a backup
+              provider if the first one is failing. The answer is stored in both memories for next time.</li>
+          <li><b>Every answer says what it cost.</b> Tokens billed to the provider, and tokens the cache saved.</li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head"><h2>What the colours mean</h2><span>one meaning each</span></div>
+      <div class="panel-body">
+        <div class="row">
+          <span class="tag exact_hit">Exact hit</span><span class="muted">Redis had the same prompt</span>
+        </div>
+        <div class="row" style="margin-top: 10px">
+          <span class="tag semantic_hit">Semantic hit</span><span class="muted">the vector index had a close one</span>
+        </div>
+        <div class="row" style="margin-top: 10px">
+          <span class="tag miss">Miss</span><span class="muted">the provider answered, and it was stored</span>
+        </div>
+        <div class="row" style="margin-top: 10px">
+          <span class="tag bypass">Provider directly</span><span class="muted">you asked to skip the cache</span>
+        </div>
+        <div class="row" style="margin-top: 10px">
+          <span class="tag throttled">Rate limited</span><span class="muted">over the token budget</span>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <footer id="footer"></footer>
+</main>
+
+<script type="module" src="/static/js/how.js"></script>
+</body>
+</html>

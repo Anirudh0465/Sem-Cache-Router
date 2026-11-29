@@ -1,4 +1,4 @@
-"""The look-alike questions on the console page: well formed, and still true of the real model.
+"""The look-alike questions on the Risks page: well formed, and still true of the real model.
 
 The page shows a similarity score beside each pair, measured offline with
 all-MiniLM-L6-v2. The model test re-measures every pair, so an upgrade that moves
@@ -13,13 +13,13 @@ from typing import Any
 
 import pytest
 
-from app.api.demo import PAGE
+from app.api.demo import STATIC
 from app.cache.embedder import SUPPORTED_MODEL, OnnxEmbedder
 from evaluation.adversarial import cosine
 
 
 def load() -> dict[str, Any]:
-    html = PAGE.read_text()
+    html = (STATIC / "risks.html").read_text()
     match = re.search(r'<script type="application/json" id="weak-spots-data">(.*?)</script>',
                       html, re.S)
     assert match, "the weak spot data block is missing from the page"
@@ -57,9 +57,9 @@ def test_the_long_prompt_case_carries_a_document() -> None:
 
 
 def test_the_page_wires_the_cases_to_buttons() -> None:
-    html = PAGE.read_text()
+    html = (STATIC / "risks.html").read_text()
     assert 'id="weak"' in html and 'id="weak-all"' in html and 'id="cases"' in html
-    script = html.split("<script>")[1].split("</script>")[0]
+    script = (STATIC / "js" / "risks.js").read_text()
     assert "runAll" in script and "runCase" in script
     assert "innerHTML" not in script
 

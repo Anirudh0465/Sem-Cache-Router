@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Savings - Sem-Cache-Router</title>
+<link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body>
+<header class="bar" id="bar"></header>
+
+<main class="page">
+  <div class="intro">
+    <h1>What the cache saves</h1>
+    <p>Every token a cache hit answers is a token the provider did not bill. These are the gateway's own
+       counters, plus what this browser has asked.</p>
+  </div>
+
+  <div class="stack">
+    <section class="panel">
+      <div class="panel-head"><h2>Across the whole gateway</h2><span>since it started, refreshed every 2 s</span></div>
+      <div class="panel-body">
+        <div class="tiles" id="tiles"></div>
+        <div class="split" id="split" style="margin-top: 18px" hidden></div>
+        <div class="legend" id="legend" hidden>
+          <span><i style="background: var(--red); opacity: .8"></i>Billed to the provider</span>
+          <span><i style="background: var(--green)"></i>Saved by the cache</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head"><h2>With and without the cache</h2><span>one prompt, two paths</span></div>
+      <div class="panel-body">
+        <p class="note">Asks the prompt through the cache, then again with
+           <span class="num">Cache-Control: no-cache</span>, which skips it and calls the provider.</p>
+        <form id="compare-form" class="row">
+          <input type="text" id="compare-question" class="grow" value="What is the capital of France?"
+                 aria-label="Prompt to compare" autocomplete="off" required>
+          <button type="submit" id="compare-go">Compare</button>
+        </form>
+        <div class="pair" id="compare-result" hidden>
+          <div class="tile" id="cmp-cache"></div>
+          <div class="tile" id="cmp-direct"></div>
+        </div>
+        <p class="caption" id="compare-summary"></p>
+      </div>
+    </section>
+
+    <div class="grid-2" style="grid-template-columns: repeat(auto-fit, minmax(300px, 1fr))">
+      <section class="panel">
+        <div class="panel-head"><h2>Hit ratio over time</h2><span>gateway wide</span></div>
+        <div class="panel-body" id="ratio-chart"><div class="chart-empty">Collecting...</div></div>
+      </section>
+      <section class="panel">
+        <div class="panel-head"><h2>Latency of your requests</h2><span>log scale</span></div>
+        <div class="panel-body" id="latency-chart"><div class="chart-empty">Ask something on the first page.</div></div>
+      </section>
+    </div>
+
+    <details class="panel">
+      <summary>Start the demo from scratch</summary>
+      <div class="panel-body">
+        <p class="note">Empties both cache tiers, so the next prompt is a miss. Needs the admin key.</p>
+        <div class="row">
+          <input type="password" id="admin-key" class="grow" placeholder="Admin key" autocomplete="off"
+                 aria-label="Admin key">
+          <button type="button" id="flush">Empty the cache</button>
+        </div>
+        <p class="result-line" id="flush-result"></p>
+      </div>
+    </details>
+  </div>
+
+  <footer id="footer">Dollar figures price tokens at gpt-4o-mini rates; the demo provider itself charges nothing.</footer>
+</main>
+
+<script type="module" src="/static/js/savings.js"></script>
+</body>
+</html>
