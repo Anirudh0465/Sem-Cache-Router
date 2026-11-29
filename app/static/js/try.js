@@ -19,9 +19,9 @@ loadModels().then((ids) => {
   $("model").replaceChildren(...ids.map((id) => {
     const option = el("option", "", id);
     option.value = id;
-    option.selected = id === chosenModel();
     return option;
   }));
+  $("model").value = chosenModel();
 });
 $("model").addEventListener("change", (event) => chooseModel(event.target.value));
 
@@ -156,6 +156,11 @@ function botMessage(result, question) {
   msg.append(meta);
   const where = WHERE[result.status];
   if (where) msg.append(el("div", "caption", where(result)));
+  if (result.answeredBy && result.answeredBy !== result.model && result.status !== "bypass") {
+    msg.append(el("div", "caption",
+      `Answered earlier by ${result.answeredBy}, so asking ${result.model} cost nothing.`));
+  }
+  if (result.status === "error" || result.status === "throttled") msg.append(retryRow(question, result));
   if (result.tokens) {
     const row = el("div", "receipt-row");
     row.append(receipt(result.tokens, result.status));
@@ -173,6 +178,21 @@ function botMessage(result, question) {
     msg.append(row);
   }
   return msg;
+}
+
+function retryRow(question, result) {
+  const row = el("div", "row");
+  const retry = el("button", "small", "Retry");
+  retry.type = "button";
+  retry.addEventListener("click", () => {
+    $("prompt").value = question;
+    fit();
+    $("ask-form").requestSubmit();
+  });
+  row.append(retry, el("span", "caption", result.status === "throttled"
+    ? "The token budget refills over time."
+    : "Nothing was stored, so a retry asks the model again. A small model can be slow right after you switch to it."));
+  return row;
 }
 
 function renderTotals() {
@@ -194,6 +214,7 @@ async function submit(event) {
   if (!question || busy || files.some((f) => f.state === "busy")) return;
   busy = true;
   $("send").disabled = true;
+  $("model").disabled = true;
   const attached = files.filter((f) => f.state === "ok");
   const thread = $("thread");
   if (!history.length && !thread.querySelector(".msg")) thread.replaceChildren();
@@ -203,12 +224,17 @@ async function submit(event) {
   $("prompt").value = "";
   fit();
   pending.scrollIntoView({ block: "center", behavior: "smooth" });
+  const slow = setTimeout(() => {
+    pending.append(el("div", "caption",
+      "Still working. The first answer after switching models is slower while the model loads."));
+  }, 8000);
 
   const result = await send(question, {
     bypass: $("skip").checked,
     attachments: attached.map((f) => f.data.id),
     history: $("remember").checked ? history.slice(-6) : [],
   });
+  clearTimeout(slow);
   addToLog(result);
   pending.replaceWith(botMessage(result, question));
   if (result.status !== "error" && result.status !== "throttled") {
@@ -220,6 +246,7 @@ async function submit(event) {
   renderFiles();
   busy = false;
   $("send").disabled = false;
+  $("model").disabled = false;
   $("prompt").focus();
   thread.lastElementChild.scrollIntoView({ block: "end", behavior: "smooth" });
 }
