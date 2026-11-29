@@ -266,6 +266,23 @@ def scope_of(ids: list[str]) -> str:
     return hashlib.sha256("\n".join(sorted(set(ids))).encode()).hexdigest()[:16]
 
 
+def system_scope(messages: list[Message]) -> str:
+    """A short name for the instructions a conversation carries, empty when it has none.
+
+    Instructions decide whether two requests may share an answer, but they are not what
+    the question is about, so they travel as scope and are kept out of the embedding.
+    """
+    system = [" ".join(m.content.split()) for m in messages if m.role == "system"]
+    if not system:
+        return ""
+    return hashlib.sha256("\n".join(system).encode()).hexdigest()[:16]
+
+
+def combine_scopes(files: str, system: str) -> str:
+    """The one scope string a semantic entry is filed under: files first, then instructions."""
+    return f"{files}:{system}" if system else files
+
+
 def augment(messages: list[Message], files: list[Processed]) -> list[Message]:
     """The conversation with each file written into its last user message.
 
