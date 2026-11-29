@@ -21,7 +21,7 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from app.api import admin, chat, demo, health, info
+from app.api import admin, attachments, chat, demo, health, info
 from app.cache.embedder import OnnxEmbedder
 from app.cache.eviction import start_eviction, stop_eviction
 from app.cache.exact_cache import ExactCache
@@ -219,6 +219,7 @@ def create_app() -> FastAPI:
 
     app.include_router(health.router)
     app.include_router(chat.router)
+    app.include_router(attachments.router)
     app.include_router(admin.router)
     app.include_router(demo.router)
     app.include_router(info.router)

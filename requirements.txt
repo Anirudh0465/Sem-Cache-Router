@@ -34,6 +34,11 @@ pydantic-settings==2.15.0
 # state
 redis==8.1.0
 
+# Reads the text of an uploaded PDF (app/attachments.py), so a document can be counted in
+# tokens and cached like any prompt. Pure Python, so it installs on 3.14 with no compiler;
+# a PDF is parsed under a size, page and character cap.
+pypdf==7.2.0
+
 # Token counting for the rate limiter, which admits a request on an estimate of
 # what it will cost and so needs a count that agrees with the provider's. It
 # downloads its vocabulary the first time an encoding is loaded, which took 18
