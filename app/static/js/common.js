@@ -56,13 +56,13 @@ export async function getJSON(url) {
 
 /* One chat request, described: where the answer came from or why there was none.
    A 429 carries the wait in its Retry-After header. */
-export async function send(question, { bypass = false, attachments = [] } = {}) {
+export async function send(question, { bypass = false, attachments = [], model = chosenModel(), history = [] } = {}) {
   const started = performance.now();
-  const result = { question, status: "error", answer: "", similarity: null, tokens: null,
+  const result = { question, model, status: "error", answer: "", similarity: null, tokens: null,
                    left: null, wait: null, ms: 0, files: attachments.length };
   const headers = { "Content-Type": "application/json", ...KEY };
   if (bypass) headers["Cache-Control"] = "no-cache";
-  const request = { model: "gpt-4o-mini", messages: [{ role: "user", content: question }] };
+  const request = { model, messages: [...history, { role: "user", content: question }] };
   if (attachments.length) request.attachments = attachments;
   try {
     const response = await fetch("/v1/chat/completions", {
@@ -121,10 +121,12 @@ export function readLog() {
 export function addToLog(result) {
   const record = {
     time: Date.now(), question: result.question.slice(0, 160), status: result.status, ms: result.ms,
+    model: result.model,
     similarity: result.similarity, files: result.files,
     tokens: result.tokens ? {
       prompt: result.tokens.prompt, completion: result.tokens.completion, images: result.tokens.images,
       total: result.tokens.total, billed: result.tokens.billed, saved: result.tokens.saved,
+      estimated: result.tokens.estimated,
     } : null,
   };
   try {
@@ -148,14 +150,15 @@ export function priceOf(record, which) {
 // --- the header every page shares ------------------------------------------
 
 const PAGES = [
-  ["/", "Try it", "try"], ["/savings", "Savings", "savings"], ["/how-it-works", "How it works", "how"],
-  ["/risks", "Risks", "risks"], ["/evidence", "Evidence", "evidence"],
+  ["/", "Chat", "try"], ["/demo", "Guided demo", "demo"], ["/savings", "Savings", "savings"],
+  ["/how-it-works", "How it works", "how"], ["/risks", "Risks", "risks"], ["/evidence", "Evidence", "evidence"],
 ];
 
 export function mountHeader(active) {
   const bar = $("bar");
   const inner = el("div", "bar-inner");
-  const brand = el("a", "brand", "Sem-Cache-Router");
+  const brand = el("a", "brand", "Sem-Cache");
+  brand.append(el("b", "", "/"), document.createTextNode("Router"));
   brand.href = "/";
   const tabs = el("nav", "tabs");
   tabs.setAttribute("aria-label", "Pages");
@@ -169,6 +172,12 @@ export function mountHeader(active) {
   status.append(el("span", "chip", "Redis"), el("span", "chip", "Chroma"));
   status.children[0].id = "chip-redis";
   status.children[1].id = "chip-chroma";
+  const theme = el("button", "icon-btn");
+  theme.type = "button";
+  theme.title = "Switch between light and dark";
+  theme.setAttribute("aria-label", "Switch between light and dark");
+  theme.addEventListener("click", toggleTheme);
+  status.append(theme);
   inner.append(brand, tabs, status);
   bar.append(inner);
   refreshStatus();
@@ -196,4 +205,94 @@ export async function refreshStatus() {
 export function footer(text) {
   const node = $("footer");
   if (node) node.textContent = text;
+}
+
+// --- theme -------------------------------------------------------------------
+
+function applyTheme(name) {
+  if (name) document.documentElement.dataset.theme = name;
+  else delete document.documentElement.dataset.theme;
+}
+
+try { applyTheme(localStorage.getItem("semcache.theme")); } catch (error) { /* follows the system */ }
+
+function toggleTheme() {
+  const dark = document.documentElement.dataset.theme === "dark"
+    || (!document.documentElement.dataset.theme && matchMedia("(prefers-color-scheme: dark)").matches);
+  const next = dark ? "light" : "dark";
+  applyTheme(next);
+  try { localStorage.setItem("semcache.theme", next); } catch (error) { /* not remembered */ }
+}
+
+// --- models ------------------------------------------------------------------
+
+let model = "gpt-4o-mini";
+export const chosenModel = () => model;
+
+/* The models the gateway offers. Resolves to the list, and remembers the choice per browser. */
+export async function loadModels() {
+  let listed = { models: [{ id: model }], default: model };
+  try { listed = await getJSON("/models"); } catch (error) { /* keep the fallback */ }
+  let saved = null;
+  try { saved = localStorage.getItem("semcache.model"); } catch (error) { /* ignored */ }
+  const ids = listed.models.map((m) => m.id);
+  model = ids.includes(saved) ? saved : (listed.default || ids[0] || model);
+  return ids;
+}
+
+export function chooseModel(id) {
+  model = id;
+  try { localStorage.setItem("semcache.model", id); } catch (error) { /* not remembered */ }
+}
+
+// --- the receipt: estimated, burned, saved ------------------------------------
+
+/* What a request cost, as a printed slip: the guess before the call, the tokens actually
+   used, and what the cache kept out of the provider's bill. */
+export function receipt(tokens, status) {
+  const slip = el("div", "receipt");
+  const head = el("h4");
+  head.append(el("span", "", "Token receipt"), el("span", "", LABELS[status] || status));
+  slip.append(head);
+  const line = (label, value, klass = "") => {
+    const row = el("div", `line ${klass}`);
+    row.append(el("span", "", label), el("b", "", value));
+    return row;
+  };
+  if (tokens.estimated !== null && tokens.estimated !== undefined) {
+    slip.append(line("Estimated before sending", number(tokens.estimated)));
+  }
+  slip.append(line("Your prompt", number(tokens.prompt)));
+  if (tokens.images) slip.append(line("Images (estimated)", number(tokens.images)));
+  slip.append(line("The reply", number(tokens.completion)));
+  slip.append(el("div", "rule"));
+  slip.append(line("Total tokens", number(tokens.total), "total"));
+  slip.append(line("Burned (billed)", number(tokens.billed), "burned"));
+  slip.append(line("Saved by the cache", number(tokens.saved), "saved"));
+  if (tokens.estimated && tokens.billed) {
+    const gap = tokens.billed - tokens.estimated;
+    const note = gap === 0 ? "The estimate was exact."
+      : `The estimate was ${Math.abs(gap)} ${gap > 0 ? "under" : "over"}.`;
+    slip.append(el("div", "skew", note));
+  }
+  return slip;
+}
+
+// --- small helpers -------------------------------------------------------------
+
+export function toast(message) {
+  const node = el("div", "toast", message);
+  document.body.append(node);
+  setTimeout(() => node.remove(), 2200);
+}
+
+export function download(name, text, type = "text/plain") {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const link = el("a");
+  link.href = url;
+  link.download = name;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
