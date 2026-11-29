@@ -275,7 +275,8 @@ async function inspect() {
   ])];
   if (body.tier2) {
     tables.push(entryTable("Meaning tier (Chroma)", body.tier2, [
-      ["Question", "question", false, (r) => r.question], ["With files", "with_files", false, (r) => (r.with_files ? "yes" : "no")],
+      ["Question", "question", false, (r) => r.question], ["Answered by", "model", false, (r) => r.model || "-"],
+      ["With files", "with_files", false, (r) => (r.with_files ? "yes" : "no")],
       ["Stored", "created_at", true, (r) => age(r.created_at)],
     ]));
   }

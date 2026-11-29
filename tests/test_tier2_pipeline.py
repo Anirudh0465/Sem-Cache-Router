@@ -97,7 +97,8 @@ def harness(
     mapping_embedder.register(STORED, base_vector())
 
     app = create_app()
-    app.state.settings = settings
+    # These tests are about each model keeping its own answers; sharing is in test_cross_model.
+    app.state.settings = settings.model_copy(update={"cache_across_models": False})
     app.state.redis = fake_redis
     app.state.provider = provider
     app.state.cache = exact

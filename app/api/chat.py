@@ -30,6 +30,8 @@
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import logging
 import time
 import uuid
@@ -39,6 +41,7 @@ from fastapi import APIRouter, Request, Response
 
 from app.attachments import Attached, AttachmentStore, augment, scope_of
 from app.auth import require_api_key
+from app.cache.keys import make_key
 from app.cache.semantic_cache import SemanticHit, Tier2Result
 from app.errors import GatewayError, request_id
 from app.limiter.admission import LimiterUnavailable, Reservation
@@ -176,7 +179,6 @@ async def _serve(
 ) -> ChatCompletionResponse:
     """The request pipeline, steps 2 to 8, recording its outcome as it exits."""
     state = request.app.state
-    metrics = state.metrics
 
     # Step 2. Authentication. Resolved once; the key is also the bucket
     # identity the limiter will charge against.
@@ -208,6 +210,36 @@ async def _serve(
         if cached_response is not None:
             return _with_estimate(cached_response, reservation)
 
+    # Identical requests that arrive together share one provider call: the first is the
+    # leader, the rest wait for its answer and then find it in the cache.
+    flight = None
+    if not bypass:
+        flight, cached_response = await _join_flight(
+            state, payload, attached, outcome, limiter, reservation, start
+        )
+        if cached_response is not None:
+            return _with_estimate(cached_response, reservation)
+
+    try:
+        return await _answer(
+            state, payload, attached, outcome, limiter, reservation, start, bypass
+        )
+    finally:
+        _leave_flight(state, flight)
+
+
+async def _answer(
+    state: Any,
+    payload: ChatCompletionRequest,
+    attached: Attached,
+    outcome: RequestOutcome,
+    limiter: Any,
+    reservation: Any,
+    start: float,
+    bypass: bool,
+) -> ChatCompletionResponse:
+    """Steps 6 to 8: route, call the provider, settle the budget and write through."""
+    metrics = state.metrics
     # Step 6. Model routing. The routing result controls which model the provider
     # is asked for; the cache key still uses the model the caller requested.
     routing = choose_model(payload.model, payload.messages, state.settings)
@@ -235,7 +267,7 @@ async def _serve(
     if limiter is not None and reservation is not None:
         await limiter.reconcile(reservation, provider_response.usage.total_tokens)
 
-    body = _to_body(provider_response, payload.model)
+    body = _to_body(provider_response, payload.model, answered_by=routing.model)
     metrics.add_spend(provider_response.cost_usd)
     outcome.input_tokens = provider_response.usage.prompt_tokens
     outcome.output_tokens = provider_response.usage.completion_tokens
@@ -266,6 +298,72 @@ def _with_estimate(
     if reservation is not None and result.semcache_tokens is not None:
         result.semcache_tokens.estimated = reservation.tokens
     return result
+
+
+# --- one provider call for identical requests that arrive together -----------------
+
+
+Flight = tuple[str, "asyncio.Future[None]"]
+
+
+def _flight_key(state: Any, payload: ChatCompletionRequest, attached: Attached) -> str:
+    """What makes two requests the same question: the Tier 1 key and the files they carry."""
+    return f"{make_key(_cache_model(state, payload), payload.messages)}|{attached.scope}"
+
+
+async def _join_flight(
+    state: Any,
+    payload: ChatCompletionRequest,
+    attached: Attached,
+    outcome: RequestOutcome,
+    limiter: Any,
+    reservation: Any,
+    start: float,
+) -> tuple[Flight | None, ChatCompletionResponse | None]:
+    """Become the leader for this question, or wait for the leader and use its answer.
+
+    Returns the flight to leave when this request is the leader, or the cached answer
+    when it waited and the leader's answer is now stored. A leader that failed stored
+    nothing, so a waiter then tries again and may become the leader itself. After two
+    rounds it goes ahead alone rather than wait without end.
+    """
+    inflight: dict[str, asyncio.Future[None]] = state.__dict__.setdefault("inflight", {})
+    key = _flight_key(state, payload, attached)
+    for _ in range(2):
+        pending = inflight.get(key)
+        if pending is None:
+            future: asyncio.Future[None] = asyncio.get_running_loop().create_future()
+            inflight[key] = future
+            return (key, future), None
+        with contextlib.suppress(TimeoutError):
+            await asyncio.wait_for(
+                asyncio.shield(pending), timeout=state.settings.provider_timeout_seconds
+            )
+        cached = await _lookup(state, payload, attached, outcome, limiter, reservation, start)
+        if cached is not None:
+            return None, cached
+    return None, None
+
+
+def _leave_flight(state: Any, flight: Flight | None) -> None:
+    """Release the waiters, whether the leader answered or failed."""
+    if flight is None:
+        return
+    key, future = flight
+    inflight: dict[str, asyncio.Future[None]] = state.__dict__.get("inflight", {})
+    if inflight.get(key) is future:
+        del inflight[key]
+    if not future.done():
+        future.set_result(None)
+
+
+def _cache_model(state: Any, payload: ChatCompletionRequest) -> str:
+    """The model name the caches are keyed by: none when answers are shared across models.
+
+    The empty string is a valid key part, so with sharing on the same question maps to the
+    same entry whichever model is asked, and with it off each model keeps its own.
+    """
+    return "" if state.settings.cache_across_models else payload.model
 
 
 async def _attach(state: Any, payload: ChatCompletionRequest) -> Attached:
@@ -354,7 +452,7 @@ async def _lookup(
     # Step 4. Tier 1.
     with child_span("cache tier1 lookup", state):
         try:
-            cached = await state.cache.get(payload.model, payload.messages)
+            cached = await state.cache.get(_cache_model(state, payload), payload.messages)
         except Exception as exc:
             # Fail closed: with the cache unreachable the request is refused, the
             # same with the limiter on or off. Nothing was spent, so the
@@ -409,7 +507,7 @@ async def _store(
     """Write a provider answer through to both tiers. An unreachable Tier 1 is a 503."""
     try:
         entry = await state.cache.set(
-            payload.model,
+            _cache_model(state, payload),
             payload.messages,
             body,
             prompt_tokens=provider_response.usage.prompt_tokens,
@@ -495,7 +593,7 @@ async def _lookup_tier2(
     try:
         # The question alone, scoped to its files; see Attached.
         result: Tier2Result = await semantic_cache.search_with_status(
-            payload.model, attached.question, scope=attached.scope
+            _cache_model(state, payload), attached.question, scope=attached.scope
         )
     except Exception:
         log.warning("Tier 2 lookup failed; continuing to the provider", exc_info=True)
@@ -523,13 +621,15 @@ async def _write_tier2(
         return
     try:
         await semantic_cache.add(
-            payload.model, attached.question, entry_id, body, scope=attached.scope
+            _cache_model(state, payload), attached.question, entry_id, body, scope=attached.scope
         )
     except Exception:
         log.warning("Tier 2 write failed; the answer was still served", exc_info=True)
 
 
-def _to_body(provider_response: ProviderResponse, model: str) -> dict[str, Any]:
+def _to_body(
+    provider_response: ProviderResponse, model: str, answered_by: str | None = None
+) -> dict[str, Any]:
     """Render a provider reply into the OpenAI response body that gets cached.
 
     The cached value is the wire body rather than the provider object, so a hit
@@ -541,6 +641,7 @@ def _to_body(provider_response: ProviderResponse, model: str) -> dict[str, Any]:
         "object": "chat.completion",
         "created": int(time.time()),
         "model": model,
+        "semcache_answered_by": answered_by or model,
         "choices": [
             Choice(
                 index=0,
@@ -576,4 +677,5 @@ def _from_cached(
         semcache_status=status,
         semcache_similarity=similarity,
         semcache_tokens=tokens,
+        semcache_answered_by=body.get("semcache_answered_by"),
     )
