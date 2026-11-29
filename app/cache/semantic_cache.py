@@ -76,6 +76,7 @@ class SemanticHit:
     response_body: dict[str, Any]
     similarity: float
     entry_id: str
+    stored_question: str = ""
 
 
 @dataclass(frozen=True)
@@ -91,6 +92,9 @@ class Tier2Result:
 
     hit: SemanticHit | None
     unavailable: bool
+    # A match below the threshold but above the floor, worth a check before it is served.
+    # Only set when the cache was built with a floor.
+    candidate: SemanticHit | None = None
 
 
 def similarity_from_distance(distance: float) -> float:
@@ -127,6 +131,7 @@ class SemanticCache:
         reconnect_seconds: float = 30.0,
         timeout_seconds: float = 2.0,
         negation_guard: bool = False,
+        verify_floor: float | None = None,
         clock: Callable[[], float] = time.time,
     ) -> None:
         """Hold what the cache needs; connect to nothing yet.
@@ -147,12 +152,16 @@ class SemanticCache:
         With negation_guard on, a candidate that clears the threshold is still
         refused when it and the new prompt disagree on negation; see
         app/cache/negation_guard.py.
+
+        With verify_floor set, a match below the threshold but at or above the floor is
+        returned as a candidate rather than discarded, for the caller to check.
         """
         self._client_factory = client_factory
         self._embedder = embedder
         self._collection_name = collection_name
         self._ttl_seconds = ttl_seconds
         self._threshold = threshold
+        self._verify_floor = verify_floor
         self._max_entries = max_entries
         self._reconnect_seconds = reconnect_seconds
         self._timeout_seconds = timeout_seconds
@@ -310,7 +319,8 @@ class SemanticCache:
         )
         if result is UNAVAILABLE:
             return Tier2Result(hit=None, unavailable=True)
-        return Tier2Result(hit=self._best_hit(result, text), unavailable=False)
+        hit, candidate = self._split_match(result, text)
+        return Tier2Result(hit=hit, unavailable=False, candidate=candidate)
 
     async def search(self, model: str, messages: list[Message]) -> SemanticHit | None:
         """Return the nearest live entry for this model if it clears the threshold.
@@ -414,6 +424,12 @@ class SemanticCache:
         return len(expired["ids"])
 
     def _best_hit(self, result: Any, text: str | None = None) -> SemanticHit | None:
+        """The nearest entry if it clears the threshold; see _split_match."""
+        return self._split_match(result, text)[0]
+
+    def _split_match(
+        self, result: Any, text: str | None = None
+    ) -> tuple[SemanticHit | None, SemanticHit | None]:
         """Turn a raw query result into a hit, or None if empty, below threshold, or guarded.
 
         An empty or fully filtered collection comes back as [[]] rather than an
@@ -423,19 +439,22 @@ class SemanticCache:
         """
         ids = result["ids"][0]
         if not ids:
-            return None
+            return None, None
         similarity = similarity_from_distance(result["distances"][0][0])
-        if similarity < self._threshold:
-            return None
+        floor = self._threshold if self._verify_floor is None else self._verify_floor
+        if similarity < floor:
+            return None, None
         if self._refused_by_guard(result, text):
             log.info("semantic hit at %.4f refused: the prompts differ in negation", similarity)
-            return None
+            return None, None
         metadata = result["metadatas"][0][0]
-        return SemanticHit(
+        match = SemanticHit(
             response_body=json.loads(metadata["response_body"]),
             similarity=similarity,
             entry_id=ids[0],
+            stored_question=str((result.get("documents") or [[""]])[0][0] or ""),
         )
+        return (match, None) if similarity >= self._threshold else (None, match)
 
     def _refused_by_guard(self, result: Any, text: str | None) -> bool:
         """Whether the negation guard refuses this hit: the stored and new prompts disagree."""
