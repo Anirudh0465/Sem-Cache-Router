@@ -111,6 +111,10 @@ class TokenReport(BaseModel):
     its total. A request answered from either cache is billed nothing and saved its
     total, so on a semantic hit saved is the original answer's usage, which stands in
     for what a fresh answer to this wording would have cost.
+
+    estimated is what the gateway reserved before calling anything: the prompt counted
+    with a tokenizer plus the allowance for a reply. Putting it beside total shows how
+    close the guess was. It is None when the rate limiter is switched off.
     """
 
     prompt: int
@@ -119,6 +123,7 @@ class TokenReport(BaseModel):
     total: int
     billed: int
     saved: int
+    estimated: int | None = None
     files: list[AttachmentTokens] = Field(default_factory=list)
 
 
