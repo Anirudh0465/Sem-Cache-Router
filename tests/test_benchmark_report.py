@@ -128,3 +128,27 @@ def test_main_can_also_write_the_summary_as_json(tmp_path: Path) -> None:
     report.main([*map(str, _files(tmp_path, DIRECT, LOOSE)), "--out", str(out),
                  "--json", str(numbers)])
     assert json.loads(numbers.read_text())["runs"][1]["label"] == "t0.75"
+
+
+def test_models_summary_keeps_each_models_own_baseline() -> None:
+    other_direct = {**DIRECT, "model": "b", "summary": {**DIRECT["summary"], "cost_usd": 0.02}}
+    other_strict = {**STRICT, "model": "b"}
+    combined = report.models_summary({"a": [DIRECT, STRICT], "b": [other_direct, other_strict]})
+    assert [m["model"] for m in combined["models"]] == ["a", "b"]
+    assert all(m["runs"][0]["mode"] == "direct" for m in combined["models"])
+    # cost saved is measured against the baseline of the model that answered
+    first, second = (m["runs"][1]["cost_saved"] for m in combined["models"])
+    assert first != second
+    with pytest.raises(ValueError):
+        report.models_summary({})
+
+
+def test_group_by_model_splits_records(tmp_path: Path) -> None:
+    paths = []
+    for name, record in (("a1", {**DIRECT, "model": "a"}), ("b1", {**DIRECT, "model": "b"}),
+                         ("a2", {**STRICT, "model": "a"})):
+        path = tmp_path / f"{name}.json"
+        path.write_text(json.dumps(record))
+        paths.append(path)
+    grouped = report.group_by_model(paths)
+    assert list(grouped) == ["a", "b"] and len(grouped["a"]) == 2

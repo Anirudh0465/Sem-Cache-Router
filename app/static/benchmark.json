@@ -1,71 +1,228 @@
 {
-  "simulated": true,
+  "simulated": false,
   "commits": [
-    "49a1751"
+    "877ac0b",
+    "a67ed80"
   ],
-  "providers": [
-    "mock"
-  ],
-  "runs": [
+  "models": [
     {
-      "label": "direct",
-      "mode": "direct",
-      "threshold": null,
-      "requests": 202,
-      "hit_ratio": 0.0,
-      "false_hit_rate": null,
-      "negation_false_hit_rate": null,
-      "provider_calls": 202,
-      "cost_saved": 0.0,
-      "hit_p50_ms": null,
-      "hit_p95_ms": null,
-      "miss_p50_ms": 803.838752000047,
-      "miss_p95_ms": 804.9847989998398
+      "model": "gemma3:4b",
+      "provider": "ollama gemma3:4b",
+      "simulated": false,
+      "commits": [
+        "a67ed80"
+      ],
+      "providers": [
+        "ollama gemma3:4b"
+      ],
+      "runs": [
+        {
+          "label": "direct",
+          "mode": "direct",
+          "threshold": null,
+          "requests": 202,
+          "hit_ratio": 0.0,
+          "false_hit_rate": null,
+          "negation_false_hit_rate": null,
+          "provider_calls": 202,
+          "cost_saved": 0.0,
+          "hit_p50_ms": null,
+          "hit_p95_ms": null,
+          "miss_p50_ms": 2676.460402000032,
+          "miss_p95_ms": 3245.059056999935
+        },
+        {
+          "label": "t0.75",
+          "mode": "gateway",
+          "threshold": 0.75,
+          "requests": 202,
+          "hit_ratio": 0.7772277227722773,
+          "false_hit_rate": 0.10191082802547771,
+          "negation_false_hit_rate": 0.6666666666666666,
+          "provider_calls": 45,
+          "cost_saved": 0.7765977199301868,
+          "hit_p50_ms": 6.201271999998426,
+          "hit_p95_ms": 64.47430800005804,
+          "miss_p50_ms": 3123.33447900005,
+          "miss_p95_ms": 3252.756118000093
+        },
+        {
+          "label": "t0.90",
+          "mode": "gateway",
+          "threshold": 0.9,
+          "requests": 202,
+          "hit_ratio": 0.7178217821782178,
+          "false_hit_rate": 0.1103448275862069,
+          "negation_false_hit_rate": 0.6666666666666666,
+          "provider_calls": 57,
+          "cost_saved": 0.715344052879795,
+          "hit_p50_ms": 4.963355999962005,
+          "hit_p95_ms": 65.42731000013191,
+          "miss_p50_ms": 3158.956334999857,
+          "miss_p95_ms": 3279.7735299998294
+        },
+        {
+          "label": "t0.95",
+          "mode": "gateway",
+          "threshold": 0.95,
+          "requests": 202,
+          "hit_ratio": 0.6039603960396039,
+          "false_hit_rate": 0.13114754098360656,
+          "negation_false_hit_rate": 0.6666666666666666,
+          "provider_calls": 80,
+          "cost_saved": 0.6029559211259237,
+          "hit_p50_ms": 3.7410359998375498,
+          "hit_p95_ms": 57.53487800006951,
+          "miss_p50_ms": 3168.489518000115,
+          "miss_p95_ms": 3316.0895690000416
+        }
+      ]
     },
     {
-      "label": "t0.75",
-      "mode": "gateway",
-      "threshold": 0.75,
-      "requests": 202,
-      "hit_ratio": 0.7772277227722773,
-      "false_hit_rate": 0.10191082802547771,
-      "negation_false_hit_rate": 0.6666666666666666,
-      "provider_calls": 45,
-      "cost_saved": 0.7861988930548116,
-      "hit_p50_ms": 3.3154549998926086,
-      "hit_p95_ms": 18.88637800016113,
-      "miss_p50_ms": 829.7959849999188,
-      "miss_p95_ms": 846.5015070000845
+      "model": "llama3.2:3b",
+      "provider": "ollama llama3.2:3b",
+      "simulated": false,
+      "commits": [
+        "877ac0b"
+      ],
+      "providers": [
+        "ollama llama3.2:3b"
+      ],
+      "runs": [
+        {
+          "label": "direct",
+          "mode": "direct",
+          "threshold": null,
+          "requests": 202,
+          "hit_ratio": 0.0,
+          "false_hit_rate": null,
+          "negation_false_hit_rate": null,
+          "provider_calls": 202,
+          "cost_saved": 0.0,
+          "hit_p50_ms": null,
+          "hit_p95_ms": null,
+          "miss_p50_ms": 5367.924570000014,
+          "miss_p95_ms": 5709.356276000108
+        },
+        {
+          "label": "t0.75",
+          "mode": "gateway",
+          "threshold": 0.75,
+          "requests": 202,
+          "hit_ratio": 0.7772277227722773,
+          "false_hit_rate": 0.10191082802547771,
+          "negation_false_hit_rate": 0.6666666666666666,
+          "provider_calls": 45,
+          "cost_saved": 0.7786967418546366,
+          "hit_p50_ms": 5.0418410000929725,
+          "hit_p95_ms": 76.08273000005283,
+          "miss_p50_ms": 4471.165132999886,
+          "miss_p95_ms": 5349.837065999964
+        },
+        {
+          "label": "t0.90",
+          "mode": "gateway",
+          "threshold": 0.9,
+          "requests": 202,
+          "hit_ratio": 0.7178217821782178,
+          "false_hit_rate": 0.1103448275862069,
+          "negation_false_hit_rate": 0.6666666666666666,
+          "provider_calls": 57,
+          "cost_saved": 0.7152111046847889,
+          "hit_p50_ms": 5.573773999913101,
+          "hit_p95_ms": 84.64375900030063,
+          "miss_p50_ms": 5143.594277000375,
+          "miss_p95_ms": 7049.978939000084
+        },
+        {
+          "label": "t0.95",
+          "mode": "gateway",
+          "threshold": 0.95,
+          "requests": 202,
+          "hit_ratio": 0.6039603960396039,
+          "false_hit_rate": 0.13114754098360656,
+          "negation_false_hit_rate": 0.6666666666666666,
+          "provider_calls": 80,
+          "cost_saved": 0.6088490456911511,
+          "hit_p50_ms": 3.110687999651418,
+          "hit_p95_ms": 53.68870899928879,
+          "miss_p50_ms": 4875.717637999969,
+          "miss_p95_ms": 6995.728549999967
+        }
+      ]
     },
     {
-      "label": "t0.90",
-      "mode": "gateway",
-      "threshold": 0.9,
-      "requests": 202,
-      "hit_ratio": 0.7178217821782178,
-      "false_hit_rate": 0.1103448275862069,
-      "negation_false_hit_rate": 0.6666666666666666,
-      "provider_calls": 57,
-      "cost_saved": 0.72710230316015,
-      "hit_p50_ms": 2.922172000126011,
-      "hit_p95_ms": 19.470881999950507,
-      "miss_p50_ms": 835.8119269998951,
-      "miss_p95_ms": 846.0894919999191
-    },
-    {
-      "label": "t0.95",
-      "mode": "gateway",
-      "threshold": 0.95,
-      "requests": 202,
-      "hit_ratio": 0.6039603960396039,
-      "false_hit_rate": 0.13114754098360656,
-      "negation_false_hit_rate": 0.6666666666666666,
-      "provider_calls": 80,
-      "cost_saved": 0.6063202999464381,
-      "hit_p50_ms": 1.3845710000168765,
-      "hit_p95_ms": 19.418155000039405,
-      "miss_p50_ms": 837.4998360000063,
-      "miss_p95_ms": 840.3544729999339
+      "model": "phi4-mini:latest",
+      "provider": "ollama phi4-mini:latest",
+      "simulated": false,
+      "commits": [
+        "877ac0b"
+      ],
+      "providers": [
+        "ollama phi4-mini:latest"
+      ],
+      "runs": [
+        {
+          "label": "direct",
+          "mode": "direct",
+          "threshold": null,
+          "requests": 202,
+          "hit_ratio": 0.0,
+          "false_hit_rate": null,
+          "negation_false_hit_rate": null,
+          "provider_calls": 202,
+          "cost_saved": 0.0,
+          "hit_p50_ms": null,
+          "hit_p95_ms": null,
+          "miss_p50_ms": 4030.9630980000293,
+          "miss_p95_ms": 6631.520646999888
+        },
+        {
+          "label": "t0.75",
+          "mode": "gateway",
+          "threshold": 0.75,
+          "requests": 202,
+          "hit_ratio": 0.7772277227722773,
+          "false_hit_rate": 0.10191082802547771,
+          "negation_false_hit_rate": 0.6666666666666666,
+          "provider_calls": 45,
+          "cost_saved": 0.7790095074812968,
+          "hit_p50_ms": 7.505772000513389,
+          "hit_p95_ms": 85.79671299958136,
+          "miss_p50_ms": 2887.3986790003983,
+          "miss_p95_ms": 3069.0156579994436
+        },
+        {
+          "label": "t0.90",
+          "mode": "gateway",
+          "threshold": 0.9,
+          "requests": 202,
+          "hit_ratio": 0.7178217821782178,
+          "false_hit_rate": 0.1103448275862069,
+          "negation_false_hit_rate": 0.6666666666666666,
+          "provider_calls": 57,
+          "cost_saved": 0.7147950436408977,
+          "hit_p50_ms": 5.944047999946633,
+          "hit_p95_ms": 77.06727099957789,
+          "miss_p50_ms": 3138.1443559994295,
+          "miss_p95_ms": 5631.068142000004
+        },
+        {
+          "label": "t0.95",
+          "mode": "gateway",
+          "threshold": 0.95,
+          "requests": 202,
+          "hit_ratio": 0.6039603960396039,
+          "false_hit_rate": 0.13114754098360656,
+          "negation_false_hit_rate": 0.6666666666666666,
+          "provider_calls": 80,
+          "cost_saved": 0.599653210723192,
+          "hit_p50_ms": 2.5381290006407653,
+          "hit_p95_ms": 78.60456900016288,
+          "miss_p50_ms": 5223.96970599948,
+          "miss_p95_ms": 6860.792779999429
+        }
+      ]
     }
   ]
 }
