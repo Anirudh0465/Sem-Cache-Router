@@ -39,10 +39,17 @@ from typing import Any
 
 from fastapi import APIRouter, Request, Response
 
-from app.attachments import Attached, AttachmentStore, augment, scope_of
+from app.attachments import (
+    Attached,
+    AttachmentStore,
+    augment,
+    combine_scopes,
+    scope_of,
+    system_scope,
+)
 from app.auth import require_api_key
 from app.cache.keys import make_key
-from app.cache.semantic_cache import SemanticHit, Tier2Result
+from app.cache.semantic_cache import SemanticHit, Tier2Result, prompt_text
 from app.errors import GatewayError, request_id
 from app.limiter.admission import LimiterUnavailable, Reservation
 from app.limiter.bucket import ReserveStatus
@@ -52,6 +59,7 @@ from app.models import (
     ChatCompletionResponse,
     Choice,
     ErrorCode,
+    Message,
     ProviderResponse,
     TokenReport,
     Usage,
@@ -61,6 +69,7 @@ from app.providers.router import AllProvidersFailed
 from app.router import choose_model
 from app.telemetry.request_record import RequestOutcome, breaker_state_of, record_request
 from app.telemetry.tracing import child_span, request_span
+from app.verification import same_question
 
 router = APIRouter(tags=["chat"])
 
@@ -279,7 +288,9 @@ async def _answer(
         metrics.record_bypass()
         outcome.cache_status = CacheStatus.BYPASS.value
         return _with_estimate(
-            _respond(state, body, payload.model, CacheStatus.BYPASS, attached), reservation
+            _respond(state, body, payload.model, CacheStatus.BYPASS, attached,
+                     verification=outcome.verification_tokens, check=outcome.check),
+            reservation
         )
 
     await _store(state, payload, attached, provider_response, body)
@@ -287,7 +298,9 @@ async def _answer(
     metrics.record_latency(time.monotonic() - start, hit=False)
     outcome.cache_status = CacheStatus.MISS.value
     return _with_estimate(
-        _respond(state, body, payload.model, CacheStatus.MISS, attached), reservation
+        _respond(state, body, payload.model, CacheStatus.MISS, attached,
+                 verification=outcome.verification_tokens, check=outcome.check),
+        reservation
     )
 
 
@@ -373,8 +386,10 @@ async def _attach(state: Any, payload: ChatCompletionRequest) -> Attached:
     because the id is wrong; the message says to upload it again.
     """
     ids = list(dict.fromkeys(payload.attachments))
+    question = _question_of(payload.messages)
+    instructions = system_scope(payload.messages)
     if not ids:
-        return Attached(files=[], question=payload.messages, scope="")
+        return Attached(files=[], question=question, scope=combine_scopes("", instructions))
     store = AttachmentStore(state.redis, state.settings.cache_ttl_seconds)
     files = []
     for attachment_id in ids:
@@ -394,10 +409,20 @@ async def _attach(state: Any, payload: ChatCompletionRequest) -> Attached:
                 status_code=400,
             )
         files.append(found)
-    return Attached(files=files, question=payload.messages, scope=scope_of(ids))
+    return Attached(
+        files=files, question=question, scope=combine_scopes(scope_of(ids), instructions)
+    )
 
 
-def _token_report(usage: Usage, status: CacheStatus, attached: Attached) -> TokenReport:
+def _question_of(messages: list[Message]) -> list[Message]:
+    """What the user asked, without the instructions: the part a similar question is judged on."""
+    asked = [message for message in messages if message.role != "system"]
+    return asked or messages
+
+
+def _token_report(
+    usage: Usage, status: CacheStatus, attached: Attached, verification: int = 0
+) -> TokenReport:
     """What a request cost in tokens, and what the cache saved; see TokenReport."""
     images = attached.image_tokens
     total = usage.total_tokens + images
@@ -407,8 +432,9 @@ def _token_report(usage: Usage, status: CacheStatus, attached: Attached) -> Toke
         completion=usage.completion_tokens,
         images=images,
         total=total,
-        billed=0 if from_cache else total,
+        billed=verification + (0 if from_cache else total),
         saved=total if from_cache else 0,
+        verification=verification,
         files=attached.listing(),
     )
 
@@ -421,11 +447,13 @@ def _respond(
     attached: Attached,
     *,
     similarity: float | None = None,
+    verification: int = 0,
+    check: str | None = None,
 ) -> ChatCompletionResponse:
     """The response, with its token report, and the gateway wide token counters updated."""
-    report = _token_report(Usage.model_validate(body["usage"]), status, attached)
+    report = _token_report(Usage.model_validate(body["usage"]), status, attached, verification)
     state.metrics.record_tokens(billed=report.billed, saved=report.saved)
-    return _from_cached(body, model, status, similarity=similarity, tokens=report)
+    return _from_cached(body, model, status, similarity=similarity, tokens=report, check=check)
 
 
 def _bypasses_cache(request: Request) -> bool:
@@ -480,6 +508,8 @@ async def _lookup(
     outcome.tier2_status = tier2_status
     if tier2_status == "unavailable":
         metrics.record_tier2_unavailable()
+    if semantic is not None and state.settings.semantic_verify:
+        semantic = await _checked(state, payload, attached, outcome, semantic)
     if semantic is not None:
         await _release_for_hit(limiter, reservation)
         metrics.record_tier2_hit()
@@ -493,8 +523,49 @@ async def _lookup(
             CacheStatus.SEMANTIC_HIT,
             attached,
             similarity=semantic.similarity,
+            verification=outcome.verification_tokens,
+            check=outcome.check,
         )
     return None
+
+
+# Wording this close needs no check: it is the same question, spelled the same way.
+SAME_WORDS = 0.995
+
+
+async def _checked(
+    state: Any,
+    payload: ChatCompletionRequest,
+    attached: Attached,
+    outcome: RequestOutcome,
+    match: SemanticHit,
+) -> SemanticHit | None:
+    """Put a similar stored question to a check, and keep the match only if it passes.
+
+    The tokens the check cost and its verdict are left on the outcome, so a refusal's cost
+    reaches the answer that follows it. A request is checked once: if a waiting request
+    looks again after another has answered, the earlier refusal stands.
+    """
+    if outcome.check == "rejected":
+        return None
+    if match.similarity >= SAME_WORDS:
+        return match
+    verdict = await same_question(
+        state,
+        state.settings.semantic_verifier_model or payload.model,
+        match.stored_question,
+        prompt_text(attached.question),
+    )
+    outcome.verification_tokens += verdict.tokens
+    if not verdict.same:
+        outcome.check = "rejected"
+        state.metrics.record_tier2_rejected()
+        return None
+    outcome.check = "confirmed"
+    state.metrics.record_tier2_verified()
+    # Remember this wording against the same answer, so asking it again needs no check.
+    await _write_tier2(state, payload, attached, uuid.uuid4().hex, match.response_body)
+    return match
 
 
 async def _store(
@@ -600,7 +671,7 @@ async def _lookup_tier2(
         return None, "ok"
     if result.unavailable:
         return None, "unavailable"
-    return result.hit, "ok"
+    return result.hit or result.candidate, "ok"
 
 
 async def _write_tier2(
@@ -660,6 +731,7 @@ def _from_cached(
     *,
     similarity: float | None = None,
     tokens: TokenReport | None = None,
+    check: str | None = None,
 ) -> ChatCompletionResponse:
     """Assemble the response, stamping how it was produced.
 
@@ -678,4 +750,5 @@ def _from_cached(
         semcache_similarity=similarity,
         semcache_tokens=tokens,
         semcache_answered_by=body.get("semcache_answered_by"),
+        semcache_check=check,  # type: ignore[arg-type]
     )
