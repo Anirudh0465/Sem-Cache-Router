@@ -26,6 +26,7 @@ STATIC = Path(__file__).resolve().parent.parent / "static"
 # is the home page; PAGE stays as a name for it because tests and tools read it.
 PAGES = {
     "/": "index.html",
+    "/demo": "demo.html",
     "/savings": "savings.html",
     "/how-it-works": "how-it-works.html",
     "/risks": "risks.html",
