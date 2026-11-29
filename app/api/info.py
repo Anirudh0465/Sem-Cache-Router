@@ -41,6 +41,7 @@ SHOWN = (
     ("limiter", "limiter_default_completion_tokens", "Reply allowance, tokens"),
     ("providers", "primary_provider", "Primary provider"),
     ("providers", "secondary_provider", "Secondary provider"),
+    ("providers", "multi_provider_enabled", "Several providers by model"),
     ("providers", "provider_timeout_seconds", "Provider timeout, seconds"),
     ("providers", "breaker_failure_threshold", "Breaker opens after, failures"),
     ("providers", "breaker_base_backoff", "Breaker backoff, seconds"),

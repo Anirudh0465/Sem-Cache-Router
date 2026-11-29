@@ -383,11 +383,16 @@ Every value is read from the environment. There are no constants in code, so a b
 | `SEMCACHE_BUCKET_REFILL_RATE` | `1000` | Tokens restored per second. Also derives the retry hint on a 429. |
 | `SEMCACHE_LIMITER_DEFAULT_COMPLETION_TOKENS` | `256` | Reply tokens reserved when a request sets no `max_tokens`. |
 | `SEMCACHE_ALLOWED_API_KEYS` | none | Comma separated caller keys that are accepted. Unset accepts any key. |
-| `SEMCACHE_PRIMARY_PROVIDER` | `stub` | Provider tried first: `stub`, `openai` or `anthropic`. The stub needs no key and no network. |
+| `SEMCACHE_PRIMARY_PROVIDER` | `stub` | Provider tried first: `stub`, `openai`, `anthropic`, `gemini` or `ollama`. The stub needs no key and no network. |
 | `SEMCACHE_SECONDARY_PROVIDER` | none | Failover target. Unset means no failover. Must differ from the primary, and the gateway will not start without its key. |
 | `SEMCACHE_SECONDARY_MODEL` | provider default | The model the secondary is called with, since one vendor's model name means nothing to another. |
 | `SEMCACHE_OPENAI_BASE_URL` | `https://api.openai.com/v1` | Where the OpenAI adapter sends requests. |
 | `SEMCACHE_ANTHROPIC_BASE_URL` | `https://api.anthropic.com/v1` | Where the Anthropic adapter sends requests. |
+| `SEMCACHE_MULTI_PROVIDER_ENABLED` | `false` | Runs several providers at once and sends each request to the one that serves its model: `gemini-*` to Gemini, `gpt-*`, `o1`, `o3`, `o4` to OpenAI, `claude-*` to Anthropic, any other name to Ollama. Builds every provider that has credentials, each behind its own breaker. `SEMCACHE_PRIMARY_PROVIDER` and `SEMCACHE_SECONDARY_PROVIDER` are not used in this mode. |
+| `SEMCACHE_MODEL_ROUTES` | none | Extra `prefix=provider` pairs, comma separated, checked before the built in ones, for example `gpt-oss=ollama`. |
+| `GEMINI_API_KEY` | none | Key for Gemini, from Google AI Studio. Set as an environment secret, never committed. |
+| `SEMCACHE_GEMINI_BASE_URL` | `https://generativelanguage.googleapis.com/v1beta/openai` | Google's OpenAI compatible endpoint. |
+| `SEMCACHE_OLLAMA_BASE_URL` | none | Address of an Ollama server, for example `http://ollama:11434/v1`. Setting it builds the Ollama provider. |
 | `SEMCACHE_PROVIDER_TIMEOUT_SECONDS` | `30` | How long one provider call may take before it counts as a failure. |
 | `SEMCACHE_BREAKER_FAILURE_THRESHOLD` | `5` | Failures in the window before the breaker opens. |
 | `SEMCACHE_BREAKER_WINDOW_SECONDS` | `60` | Window those failures are counted in. |
