@@ -1,44 +1,71 @@
-// Try it: send a prompt, with files if wanted, and show what it cost and what was saved.
+// Chat: a conversation with the gateway. Each answer says where it came from and carries a
+// receipt of the tokens it cost, and the tokens the cache kept out of the provider's bill.
 import {
-  $, LABELS, addToLog, clearLog, dollars, el, footer, mountHeader, number, ms, pair, priceOf,
-  readLog, send, upload,
+  $, LABELS, addToLog, chooseModel, chosenModel, el, footer, loadModels, mountHeader, number, ms,
+  readLog, receipt, send, toast, upload,
 } from "/static/js/common.js";
 
 mountHeader("try");
 
 const MAX_FILES = 5;
 const files = [];            // {state: "busy" | "ok" | "failed", name, data, message}
+const history = [];          // {role, content}, for "remember this chat"
 let busy = false;
+let burned = 0, saved = 0;
 
-// --- attachments ------------------------------------------------------------
+// --- the model picker --------------------------------------------------------
+
+loadModels().then((ids) => {
+  $("model").replaceChildren(...ids.map((id) => {
+    const option = el("option", "", id);
+    option.value = id;
+    option.selected = id === chosenModel();
+    return option;
+  }));
+});
+$("model").addEventListener("change", (event) => chooseModel(event.target.value));
+
+// --- attachments -------------------------------------------------------------
 
 function describe(file) {
   if (file.kind === "pdf") {
-    const note = file.note ? ` ${file.note}` : "";
-    return `PDF, ${file.pages} ${file.pages === 1 ? "page" : "pages"}, ${number(file.tokens)} tokens.${note}`;
+    const pages = `${file.pages} ${file.pages === 1 ? "page" : "pages"}`;
+    return `PDF, ${pages}, ${number(file.tokens)} tokens${file.estimated ? " (estimated)" : ""}. ${file.note || ""}`;
   }
   return `Image ${file.width} by ${file.height}, about ${number(file.tokens)} tokens (an estimate).`;
 }
 
 function renderFiles() {
   $("files").replaceChildren(...files.map((entry, index) => {
-    const row = el("div", `file${entry.state === "failed" ? " failed" : ""}`);
+    const card = el("div", `file${entry.state === "failed" ? " failed" : ""}`);
+    const row = el("div", "file-row");
     row.append(el("span", "name", entry.name));
-    const meta = entry.state === "busy" ? "Reading..." : entry.state === "failed"
-      ? entry.message : describe(entry.data);
-    row.append(el("span", "meta", meta));
+    row.append(el("span", "meta", entry.state === "busy" ? "Reading..." : entry.state === "failed"
+      ? entry.message : describe(entry.data)));
+    if (entry.state === "ok" && entry.data.preview) {
+      const peek = el("button", "small", entry.open ? "Hide text" : "Show text");
+      peek.type = "button";
+      peek.addEventListener("click", () => { entry.open = !entry.open; renderFiles(); });
+      row.append(peek);
+    }
     const remove = el("button", "small", "Remove");
     remove.type = "button";
     remove.addEventListener("click", () => { files.splice(index, 1); renderFiles(); });
     row.append(remove);
-    return row;
+    card.append(row);
+    if (entry.open) {
+      const more = entry.data.pages > 1 ? ` (first of ${entry.data.pages} pages)` : "";
+      card.append(el("pre", "excerpt", `${entry.data.preview}...${more}`));
+    }
+    return card;
   }));
 }
 
 async function addFiles(list) {
   for (const file of list) {
     if (files.filter((f) => f.state !== "failed").length >= MAX_FILES) {
-      files.push({ state: "failed", name: file.name, message: `At most ${MAX_FILES} files per prompt.` });
+      files.push({ state: "failed", name: file.name, message: `At most ${MAX_FILES} files per message.` });
+      renderFiles();
       continue;
     }
     const entry = { state: "busy", name: file.name };
@@ -53,132 +80,159 @@ async function addFiles(list) {
 
 $("attach").addEventListener("click", () => $("picker").click());
 $("picker").addEventListener("change", (event) => { addFiles([...event.target.files]); event.target.value = ""; });
-const drop = $("drop");
+const box = $("box");
 for (const name of ["dragenter", "dragover"]) {
-  drop.addEventListener(name, (event) => { event.preventDefault(); drop.classList.add("over"); });
+  box.addEventListener(name, (event) => { event.preventDefault(); box.classList.add("drop-over"); });
 }
 for (const name of ["dragleave", "drop"]) {
-  drop.addEventListener(name, (event) => { event.preventDefault(); drop.classList.remove("over"); });
+  box.addEventListener(name, (event) => { event.preventDefault(); box.classList.remove("drop-over"); });
 }
-drop.addEventListener("drop", (event) => addFiles([...event.dataTransfer.files]));
+box.addEventListener("drop", (event) => addFiles([...event.dataTransfer.files]));
 
-// --- the answer and its tokens ----------------------------------------------
+// --- the thread --------------------------------------------------------------
 
 const WHERE = {
-  exact_hit: () => "Answered from Redis by exact match. The provider was not called.",
-  semantic_hit: (r) => `Answered from the vector index: the stored answer to a similar prompt ` +
-                       `(similarity ${r.similarity.toFixed(3)}). The provider was not called.`,
-  miss: () => "Nothing stored matched, so the provider answered, and the answer is now stored.",
-  bypass: () => "You asked to skip the cache, so the provider answered and nothing was stored.",
+  exact_hit: () => "Redis had this exact message. The model was not called.",
+  semantic_hit: (r) => `Close enough to an earlier message (similarity ${r.similarity.toFixed(3)}), so its stored answer was served. The model was not called.`,
+  miss: () => "Nothing stored matched, so the model answered and the answer is now stored.",
+  bypass: () => "You skipped the cache, so the model answered and nothing was stored.",
 };
 
-function tokenCard(result) {
-  const t = result.tokens;
-  const card = el("div", "tokens");
-  card.append(el("h3", "", "Tokens for this prompt"));
-  const list = el("dl");
-  const hasPdf = t.files.some((f) => f.kind === "pdf");
-  list.append(pair(hasPdf ? "Your prompt and the PDF text" : "Your prompt", number(t.prompt)));
-  if (t.images) list.append(pair("Images (estimated)", number(t.images)));
-  list.append(pair("The reply", number(t.completion)));
-  const total = pair("Total", number(t.total));
-  total.classList.add("total");
-  list.append(total);
-  card.append(list);
-
-  const tiles = el("div", "pair");
-  const billed = el("div", "tile billed");
-  billed.append(el("div", "big num", number(t.billed)), el("div", "label", "Billed to the provider"));
-  const saved = el("div", "tile saved");
-  saved.append(el("div", "big num", number(t.saved)), el("div", "label", "Saved by the cache"));
-  tiles.append(billed, saved);
-  card.append(tiles);
-
-  if (result.status === "semantic_hit") {
-    card.append(el("p", "caption",
-      "For a reworded prompt, saved is what the stored answer cost, which stands in for a fresh one."));
-  }
-  if (t.files.length) {
-    const used = el("p", "caption");
-    used.textContent = "Files: " + t.files.map((f) =>
-      `${f.name} (${number(f.tokens)} tokens${f.estimated ? ", estimated" : ""})`).join("; ");
-    card.append(used);
-  }
-  return card;
+function showEmpty() {
+  const empty = el("div", "empty-thread");
+  empty.append(el("b", "", "Ask anything."),
+               el("span", "", "Then ask it again, and again in different words, and watch what the cache does."));
+  $("thread").replaceChildren(empty);
 }
 
-function showResult(result) {
-  const body = $("result-body");
-  const head = el("div", "row");
-  head.append(el("span", `tag ${result.status}`, LABELS[result.status] || result.status),
-              el("span", "muted num", ms(result.ms)));
-  body.replaceChildren(head);
-  if (!result.tokens) {
-    body.append(el("p", "answer", result.answer));
-    $("result").hidden = false;
-    return;
-  }
-  body.append(el("p", "answer", result.answer));
-  const where = WHERE[result.status];
-  if (where) body.append(el("p", "caption", where(result)));
-  body.append(tokenCard(result));
-  $("result").hidden = false;
+function userBubble(text, fileNames) {
+  const msg = el("div", "msg user");
+  msg.append(el("div", "who", "You"), el("div", "bubble", text));
+  if (fileNames.length) msg.append(el("div", "meta", `Attached: ${fileNames.join(", ")}`));
+  return msg;
 }
 
-// --- this session -----------------------------------------------------------
+function waiting() {
+  const msg = el("div", "msg bot");
+  const dots = el("div", "typing");
+  dots.append(el("i"), el("i"), el("i"));
+  const bubble = el("div", "bubble");
+  bubble.append(dots);
+  msg.append(el("div", "who", chosenModel()), bubble);
+  return msg;
+}
 
-function renderSession() {
-  const log = readLog();
-  const billed = log.reduce((sum, r) => sum + (r.tokens ? r.tokens.billed : 0), 0);
-  const saved = log.reduce((sum, r) => sum + (r.tokens ? r.tokens.saved : 0), 0);
-  const worth = log.reduce((sum, r) => sum + priceOf(r, "saved"), 0);
-  const totals = $("totals");
-  if (!log.length) {
-    totals.replaceChildren(el("span", "faint", "Nothing asked yet."));
-  } else {
-    const list = el("dl");
-    list.append(pair("Requests", number(log.length)), pair("Billed to the provider", `${number(billed)} tokens`),
-                pair("Saved by the cache", `${number(saved)} tokens`),
-                pair("Worth about", `${dollars(worth)} at gpt-4o-mini rates`));
-    totals.replaceChildren(list);
-  }
-  const rows = log.slice(-8).reverse().map((r) => {
-    const row = el("tr");
-    row.append(el("td", "q", r.question));
-    const cell = el("td");
-    cell.append(el("span", `tag ${r.status}`, LABELS[r.status] || r.status));
-    row.append(cell, el("td", "num r", r.tokens ? number(r.tokens.billed) : "-"),
-               el("td", "num r", r.tokens ? number(r.tokens.saved) : "-"));
-    return row;
+function rewordButton(question) {
+  const button = el("button", "small", "Reword it");
+  button.type = "button";
+  button.title = "Ask the model to rephrase this question, then send it yourself";
+  button.addEventListener("click", async () => {
+    button.disabled = true;
+    const ask = "Rewrite this question in different words, keeping exactly the same meaning. " +
+                `Reply with only the rewritten question.\n\n${question}`;
+    const result = await send(ask, { bypass: true });
+    button.disabled = false;
+    const text = result.answer.split("\n").find((line) => line.trim()) || "";
+    if (!text || result.status === "error" || /^Stub answer/.test(text)) {
+      toast("Rewording needs a real model, and this gateway is answering with the stub.");
+      return;
+    }
+    $("prompt").value = text.replace(/^["'\s]+|["'\s]+$/g, "");
+    $("prompt").focus();
+    fit();
+    toast("Reworded. Press Send to see whether the cache notices.");
   });
-  $("session").replaceChildren(...rows);
+  return button;
 }
 
-// --- sending ----------------------------------------------------------------
+function botMessage(result, question) {
+  const msg = el("div", `msg bot ${result.status}`);
+  msg.append(el("div", "who", result.model));
+  msg.append(el("div", "bubble", result.answer));
+  const meta = el("div", "meta");
+  meta.append(el("span", `tag ${result.status}`, LABELS[result.status] || result.status),
+              el("span", "", ms(result.ms)));
+  if (result.similarity) meta.append(el("span", "", `similarity ${result.similarity.toFixed(3)}`));
+  msg.append(meta);
+  const where = WHERE[result.status];
+  if (where) msg.append(el("div", "caption", where(result)));
+  if (result.tokens) {
+    const row = el("div", "receipt-row");
+    row.append(receipt(result.tokens, result.status));
+    const actions = el("div", "row");
+    actions.style.flexDirection = "column";
+    actions.style.alignItems = "flex-start";
+    actions.append(rewordButton(question));
+    const copy = el("button", "small", "Copy answer");
+    copy.type = "button";
+    copy.addEventListener("click", () => {
+      navigator.clipboard.writeText(result.answer).then(() => toast("Copied"), () => toast("Copy was blocked"));
+    });
+    actions.append(copy);
+    row.append(actions);
+    msg.append(row);
+  }
+  return msg;
+}
+
+function renderTotals() {
+  $("chat-totals").textContent = burned || saved
+    ? `Burned ${number(burned)}, saved ${number(saved)} tokens this chat.` : "";
+}
+
+// --- sending -----------------------------------------------------------------
+
+function fit() {
+  const area = $("prompt");
+  area.style.height = "auto";
+  area.style.height = `${Math.min(area.scrollHeight, 220)}px`;
+}
 
 async function submit(event) {
-  event.preventDefault();
+  if (event) event.preventDefault();
   const question = $("prompt").value.trim();
-  if (!question || busy) return;
-  if (files.some((f) => f.state === "busy")) return;
+  if (!question || busy || files.some((f) => f.state === "busy")) return;
   busy = true;
   $("send").disabled = true;
-  $("send").textContent = "Sending...";
-  const ids = files.filter((f) => f.state === "ok").map((f) => f.data.id);
-  const result = await send(question, { bypass: $("skip").checked, attachments: ids });
+  const attached = files.filter((f) => f.state === "ok");
+  const thread = $("thread");
+  if (!history.length && !thread.querySelector(".msg")) thread.replaceChildren();
+  thread.append(userBubble(question, attached.map((f) => f.name)));
+  const pending = waiting();
+  thread.append(pending);
+  $("prompt").value = "";
+  fit();
+  pending.scrollIntoView({ block: "center", behavior: "smooth" });
+
+  const result = await send(question, {
+    bypass: $("skip").checked,
+    attachments: attached.map((f) => f.data.id),
+    history: $("remember").checked ? history.slice(-6) : [],
+  });
   addToLog(result);
-  showResult(result);
-  renderSession();
+  pending.replaceWith(botMessage(result, question));
+  if (result.status !== "error" && result.status !== "throttled") {
+    history.push({ role: "user", content: question }, { role: "assistant", content: result.answer });
+  }
+  if (result.tokens) { burned += result.tokens.billed; saved += result.tokens.saved; }
+  renderTotals();
+  files.length = 0;
+  renderFiles();
   busy = false;
   $("send").disabled = false;
-  $("send").textContent = "Send";
+  $("prompt").focus();
+  thread.lastElementChild.scrollIntoView({ block: "end", behavior: "smooth" });
 }
 
 $("ask-form").addEventListener("submit", submit);
+$("prompt").addEventListener("input", fit);
 $("prompt").addEventListener("keydown", (event) => {
-  if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) $("ask-form").requestSubmit();
+  if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); $("ask-form").requestSubmit(); }
 });
-$("clear").addEventListener("click", () => { clearLog(); renderSession(); });
+$("new-chat").addEventListener("click", () => {
+  history.length = 0; burned = 0; saved = 0; files.length = 0;
+  renderFiles(); renderTotals(); showEmpty();
+});
 
-renderSession();
-footer("Answers come from whichever provider the gateway is configured with. Press Ctrl+Enter to send.");
+showEmpty();
+footer("Enter sends, Shift+Enter adds a line. Answers come from the model you pick; the cache sits in front of it.");
