@@ -16,7 +16,8 @@ from app.config import ProviderName, Settings
 from app.providers.anthropic_client import AnthropicClient
 from app.providers.base import LLMProvider
 from app.providers.breaker import CircuitBreaker
-from app.providers.openai_client import OpenAIClient
+from app.providers.multi import ModelRouter, parse_routes
+from app.providers.openai_client import FREE, GEMINI_PRICING, OpenAIClient
 from app.providers.router import FailoverRouter, ProviderSlot
 from app.providers.stub import StubProvider
 
@@ -26,13 +27,31 @@ from app.providers.stub import StubProvider
 DEFAULT_FALLBACK_MODEL: dict[str, str] = {
     "openai": "gpt-4o-mini",
     "anthropic": "claude-3-haiku-20240307",
+    "gemini": "gemini-2.5-flash",
 }
+
+# The order providers are built in when several are on. The first is the one the rest of
+# the app reads token estimates and breaker state from.
+MULTI_ORDER: tuple[ProviderName, ...] = ("openai", "gemini", "anthropic", "ollama")
+
+
+def configured_providers(settings: Settings) -> list[ProviderName]:
+    """The providers that have what they need, for running several at once."""
+    have: dict[ProviderName, bool] = {
+        "openai": bool(settings.openai_api_key),
+        "gemini": bool(settings.gemini_api_key),
+        "anthropic": bool(settings.anthropic_api_key),
+        "ollama": bool(settings.ollama_base_url),
+    }
+    return [name for name in MULTI_ORDER if have[name]]
 
 
 def uses_a_real_provider(settings: Settings) -> bool:
     """Whether the configured primary or secondary needs an HTTP client."""
+    if settings.multi_provider_enabled:
+        return True
     configured = {settings.primary_provider, settings.secondary_provider}
-    return bool(configured & {"openai", "anthropic"})
+    return bool(configured & {"openai", "anthropic", "gemini", "ollama"})
 
 
 def build_provider(
@@ -50,6 +69,20 @@ def build_provider(
         raise ValueError(f"provider {name!r} needs an HTTP client")
     if name == "openai":
         return OpenAIClient(http_client, settings)
+    if name == "gemini":
+        return OpenAIClient(
+            http_client, settings, name="gemini", base_url=settings.gemini_base_url,
+            api_key=settings.gemini_api_key, pricing=GEMINI_PRICING,
+            fallback_rates=GEMINI_PRICING["gemini-2.5-flash"],
+        )
+    if name == "ollama":
+        if not settings.ollama_base_url:
+            raise ValueError("SEMCACHE_OLLAMA_BASE_URL is not set")
+        # Ollama accepts any bearer value; it has no accounts, and what it runs costs nothing.
+        return OpenAIClient(
+            http_client, settings, name="ollama", base_url=settings.ollama_base_url,
+            api_key="ollama", pricing={}, fallback_rates=FREE,
+        )
     return AnthropicClient(http_client, settings)
 
 
@@ -86,6 +119,32 @@ def build_router(
     return FailoverRouter(slots)
 
 
+def build_model_router(
+    settings: Settings, http_client: httpx.AsyncClient | None
+) -> tuple[ModelRouter, LLMProvider]:
+    """Every configured provider behind its own breaker, and the router that picks by model.
+
+    Returns the router and the provider the app reads token estimates from. Raises
+    ValueError when no provider has credentials, so the mistake shows at startup.
+    """
+    names = configured_providers(settings)
+    if not names:
+        raise ValueError(
+            "SEMCACHE_MULTI_PROVIDER_ENABLED is on but no provider is configured. Set at "
+            "least one of OPENAI_API_KEY, GEMINI_API_KEY, ANTHROPIC_API_KEY or "
+            "SEMCACHE_OLLAMA_BASE_URL."
+        )
+    providers = {name: build_provider(name, settings, http_client) for name in names}
+    routers: dict[str, FailoverRouter] = {
+        name: FailoverRouter([ProviderSlot(provider, build_breaker(settings))])
+        for name, provider in providers.items()
+    }
+    return (
+        ModelRouter(routers, parse_routes(settings.model_routes)),
+        providers[names[0]],
+    )
+
+
 async def install_providers(state: Any, settings: Settings) -> httpx.AsyncClient | None:
     """Build whatever of state.provider and state.router is missing.
 
@@ -102,10 +161,17 @@ async def install_providers(state: Any, settings: Settings) -> httpx.AsyncClient
         http_client = httpx.AsyncClient()
 
     try:
-        if building_provider:
-            state.provider = build_provider(settings.primary_provider, settings, http_client)
-        if building_router:
-            state.router = build_router(settings, http_client, primary=state.provider)
+        if settings.multi_provider_enabled and (building_provider or building_router):
+            router, default = build_model_router(settings, http_client)
+            if building_provider:
+                state.provider = default
+            if building_router:
+                state.router = router
+        else:
+            if building_provider:
+                state.provider = build_provider(settings.primary_provider, settings, http_client)
+            if building_router:
+                state.router = build_router(settings, http_client, primary=state.provider)
     except Exception:
         # A missing key is a startup failure, and must not leave a pool behind it.
         if http_client is not None:
