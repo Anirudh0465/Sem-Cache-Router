@@ -54,9 +54,36 @@
       </section>
       <section class="panel">
         <div class="panel-head"><h2>Latency of your requests</h2><span>log scale</span></div>
-        <div class="panel-body" id="latency-chart"><div class="chart-empty">Ask something on the first page.</div></div>
+        <div class="panel-body" id="latency-chart"><div class="chart-empty">Ask something on the Chat page.</div></div>
       </section>
     </div>
+
+    <section class="panel">
+      <div class="panel-head"><h2>This browser's session</h2><span>from the requests you sent</span></div>
+      <div class="panel-body">
+        <div id="summary"></div>
+        <div class="row" style="margin-top: 14px">
+          <button type="button" id="copy-summary">Copy as text</button>
+          <button type="button" id="save-summary">Download text</button>
+          <button type="button" id="save-csv">Download requests as CSV</button>
+        </div>
+      </div>
+    </section>
+
+    <details class="panel">
+      <summary>Look inside the cache</summary>
+      <div class="panel-body">
+        <p class="note">What each tier holds right now, newest first. Questions are shortened and answers are not
+           shown. Needs the admin key.</p>
+        <div class="row">
+          <input type="password" id="inspect-key" class="grow" placeholder="Admin key" autocomplete="off"
+                 aria-label="Admin key for the inspector">
+          <button type="button" id="inspect">Show entries</button>
+        </div>
+        <p class="result-line" id="inspect-result"></p>
+        <div id="inspect-tables"></div>
+      </div>
+    </details>
 
     <details class="panel">
       <summary>Start the demo from scratch</summary>
