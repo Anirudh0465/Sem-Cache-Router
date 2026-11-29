@@ -12,6 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic import BaseModel, ConfigDict
 
+from app.config import Settings
 from app.providers.stub import StubProvider
 from tests.conftest import router_around
 
@@ -79,10 +80,13 @@ def test_case_difference_reaches_the_provider(
     assert stub_provider.call_count == 2
 
 
-def test_different_model_is_a_separate_entry(
-    client: TestClient, stub_provider: StubProvider
+def test_different_model_is_a_separate_entry_when_answers_are_not_shared(
+    client: TestClient, stub_provider: StubProvider, settings: Settings
 ) -> None:
-    """TEST-002. The model is part of the key."""
+    """TEST-002. With sharing off the model is part of the key; see test_cross_model."""
+    client.app.state.settings = settings.model_copy(  # type: ignore[attr-defined]
+        update={"cache_across_models": False}
+    )
     post(client, body(model="gpt-4o-mini"))
     second = post(client, body(model="gpt-4o"))
 
