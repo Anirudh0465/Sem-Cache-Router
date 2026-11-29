@@ -193,7 +193,7 @@ class ExactCache:
             entry = CacheEntry.model_validate_json(stored[FIELD_ENTRY])
             found.append({
                 "question": one_line(entry.prompt_text),
-                "model": entry.model_used,
+                "model": entry.response_body.get("semcache_answered_by") or entry.model_used,
                 "tokens": entry.prompt_tokens + entry.completion_tokens,
                 "hits": int(stored.get(FIELD_HIT_COUNT, "0") or 0),
                 "created_at": entry.created_at.isoformat(),
