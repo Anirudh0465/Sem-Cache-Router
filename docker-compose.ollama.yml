@@ -1,0 +1,31 @@
+# A small local language model for the demo, served by Ollama.
+#
+# Ollama answers the same API the gateway already speaks for OpenAI, so no gateway code
+# changes: point the primary provider at it with the settings in .env.example under
+# "Local model". Add this file to the usual ones:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.ollama.yml up -d --build
+#   docker compose -f docker-compose.yml -f docker-compose.ollama.yml exec ollama ollama pull llama3.2:1b
+#
+# The port is not published; only the gateway, on the compose network, can reach it.
+# A 1B model needs about 1.5 GB of memory and answers in a few seconds on two CPUs.
+
+services:
+  ollama:
+    image: ollama/ollama:0.6.5
+    restart: unless-stopped
+    volumes:
+      - ollama:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  gateway:
+    depends_on:
+      ollama:
+        condition: service_healthy
+
+volumes:
+  ollama:

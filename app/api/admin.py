@@ -1,7 +1,8 @@
 # Cache administration.
 #
 # Holds two routes for operators:
-#   GET    /admin/cache   how many entries each tier holds
+#   GET    /admin/cache          how many entries each tier holds
+#   GET    /admin/cache/entries  what is stored, for the inspector page
 #   DELETE /admin/cache   empty both tiers
 #
 # Why they exist: a benchmark run has to start cold, and a run started on a warm
@@ -21,7 +22,7 @@ from __future__ import annotations
 import hmac
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Query, Request
 
 from app.errors import GatewayError
 from app.models import ErrorCode
@@ -61,6 +62,20 @@ async def cache_stats(request: Request) -> dict[str, Any]:
         "tier1_entries": await state.cache.count(),
         "tier2_entries": tier2,
         "tier2": _tier2_state(semantic_cache, tier2),
+    }
+
+
+@router.get("/admin/cache/entries")
+async def cache_entries(request: Request, limit: int = Query(50, ge=1, le=200)) -> dict[str, Any]:
+    """What each tier holds, newest first. Questions are shortened; answers are not shown."""
+    _require_admin(request)
+    state = request.app.state
+    semantic_cache = getattr(state, "semantic_cache", None)
+    tier2 = await semantic_cache.entries(limit) if semantic_cache is not None else None
+    return {
+        "tier1": await state.cache.entries(limit),
+        "tier2": tier2,
+        "tier2_state": _tier2_state(semantic_cache, None if tier2 is None else len(tier2)),
     }
 
 

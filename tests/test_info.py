@@ -63,3 +63,19 @@ def test_no_committed_benchmark_is_a_404(
 ) -> None:
     monkeypatch.setattr(info, "BENCHMARK", tmp_path / "missing.json")
     assert client.get("/benchmark").status_code == 404
+
+
+def test_models_lists_the_configured_models_with_the_first_as_default(
+    client: TestClient, settings: Settings
+) -> None:
+    client.app.state.settings = settings.model_copy(  # type: ignore[attr-defined]
+        update={"demo_models": " llama3.2:1b, qwen2.5:0.5b ,,llama3.2:1b"}
+    )
+    body = client.get("/models").json()
+    assert body == {"models": [{"id": "llama3.2:1b"}, {"id": "qwen2.5:0.5b"}],
+                    "default": "llama3.2:1b"}
+
+
+def test_models_has_a_default_when_nothing_is_configured(client: TestClient) -> None:
+    body = client.get("/models").json()
+    assert body["default"] == "gpt-4o-mini" and body["models"] == [{"id": "gpt-4o-mini"}]

@@ -76,3 +76,9 @@ def make_key(model: str, messages: list[Message]) -> str:
     """
     digest = hashlib.sha256(canonical_payload(model, messages).encode("utf-8")).hexdigest()
     return f"{EXACT_PREFIX}{SCHEMA_VERSION}:{digest}"
+
+
+def one_line(text: str, width: int = 140) -> str:
+    """The start of a prompt on a single line, for showing a person what is stored."""
+    flat = " ".join(text.split())
+    return flat if len(flat) <= width else flat[: width - 3] + "..."

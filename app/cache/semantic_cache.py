@@ -37,7 +37,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from app.cache.embedder import Embedder
-from app.cache.keys import normalise_messages
+from app.cache.keys import normalise_messages, one_line
 from app.cache.negation_guard import same_polarity
 from app.models import Message
 
@@ -364,6 +364,28 @@ class SemanticCache:
         if await self._call("delete", ids=everything["ids"]) is UNAVAILABLE:
             return None
         return len(everything["ids"])
+
+    async def entries(self, limit: int) -> list[dict[str, Any]] | None:
+        """A readable view of up to limit stored entries, newest first, or None on an outage.
+
+        Reads only. The question is the start of the stored text on one line; whether it
+        came with files is shown, the files themselves are not kept here.
+        """
+        result = await self._call("get", limit=limit, include=["documents", "metadatas"])
+        if result is UNAVAILABLE:
+            return None
+        rows = [
+            {
+                "question": one_line(str(document)),
+                "with_files": bool(meta.get("scope")),
+                "created_at": float(str(meta.get("created_at", 0.0))),
+                "expires_at": float(str(meta.get("expires_at", 0.0))),
+            }
+            for document, meta in zip(result["documents"] or [], result["metadatas"] or [],
+                                      strict=False)
+        ]
+        rows.sort(key=lambda row: float(str(row["created_at"])), reverse=True)
+        return rows
 
     async def evict_expired(self) -> int:
         """Delete entries past their expiry and return how many went.

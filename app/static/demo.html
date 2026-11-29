@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Guided demo - Sem-Cache-Router</title>
+<link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body>
+<header class="bar" id="bar"></header>
+
+<main class="page narrow">
+  <div class="intro">
+    <div class="kicker">Guided demo</div>
+    <h1>Six steps, run for real</h1>
+    <p>Each step sends real requests through this gateway to the model you pick, and says what just happened.
+       Good for showing the project to someone in two minutes.</p>
+  </div>
+
+  <div class="row" style="margin-bottom: 16px">
+    <label class="check" for="model">Model</label>
+    <select id="model" aria-label="Model"></select>
+    <label class="check"><input type="checkbox" id="auto"> Play automatically</label>
+  </div>
+
+  <nav class="stepper" id="stepper" aria-label="Steps"></nav>
+  <section class="stage" id="stage" aria-live="polite"></section>
+  <div class="progress"><i id="bar-fill" style="width: 0"></i></div>
+  <div class="controls">
+    <button type="button" id="back">Back</button>
+    <button type="button" class="primary" id="next">Start</button>
+    <button type="button" class="link" id="restart">Start over</button>
+  </div>
+
+  <footer id="footer"></footer>
+</main>
+
+<script type="module" src="/static/js/demo.js"></script>
+</body>
+</html>

@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 
 from app.api.demo import PAGE, PAGES, STATIC
 
-ROUTES = ["/", "/savings", "/how-it-works", "/risks", "/evidence"]
+ROUTES = ["/", "/demo", "/savings", "/how-it-works", "/risks", "/evidence"]
 SCRIPTS = sorted((STATIC / "js").glob("*.js"))
 
 
@@ -62,7 +62,7 @@ def test_the_scripts_call_only_endpoints_the_gateway_has() -> None:
     called = set(re.findall(r'(?:fetch|getJSON)\(\s*["`](/[a-z0-9/._-]*)', script_text()))
     assert called == {
         "/v1/chat/completions", "/v1/attachments", "/metrics", "/health", "/admin/cache",
-        "/config", "/benchmark",
+        "/admin/cache/entries", "/config", "/benchmark", "/models",
     }
 
 
@@ -100,17 +100,40 @@ def test_there_are_no_example_prompts_on_the_try_page() -> None:
     assert 'id="prompt"' in html and 'id="picker"' in html
 
 
-def test_the_try_page_reports_billed_and_saved_tokens() -> None:
-    script = (STATIC / "js" / "try.js").read_text()
-    assert "Billed to the provider" in script and "Saved by the cache" in script
-    assert "tokens left" not in script.lower()
+def test_every_answer_gets_a_receipt_of_estimated_burned_and_saved_tokens() -> None:
+    common = (STATIC / "js" / "common.js").read_text()
+    for line in ("Estimated before sending", "Burned (billed)", "Saved by the cache"):
+        assert line in common
+    assert "receipt(" in (STATIC / "js" / "try.js").read_text()
+    assert "tokens left" not in (STATIC / "js" / "try.js").read_text().lower()
+
+
+def test_the_chat_page_has_a_model_picker_and_remembers_nothing_by_default() -> None:
+    html = PAGE.read_text()
+    assert 'id="model"' in html and 'id="remember"' in html and 'id="skip"' in html
+    assert 'id="remember" checked' not in html
+
+
+def test_the_guided_demo_has_six_steps_and_measured_question_pairs() -> None:
+    script = (STATIC / "js" / "demo.js").read_text()
+    assert script.count("    label: ") == 6
+    pairs = script.split("const PAIRS = [")[1].split("];")[0]
+    assert pairs.count('", "') >= 7           # each pair is two questions on one line
+    traps = script.split("const TRAPS = [")[1].split("];")[0]
+    assert "5 mg" in traps and "50 mg" in traps
+
+
+def test_the_savings_page_can_summarise_export_and_inspect() -> None:
+    html = (STATIC / "savings.html").read_text()
+    for part in ("copy-summary", "save-csv", "inspect-key", "inspect-tables"):
+        assert f'id="{part}"' in html
 
 
 def test_the_comparison_skips_the_cache_with_the_standard_header() -> None:
     assert 'headers["Cache-Control"] = "no-cache"' in (STATIC / "js" / "common.js").read_text()
 
 
-def test_the_shared_header_links_all_five_pages() -> None:
+def test_the_shared_header_links_every_page() -> None:
     common = (STATIC / "js" / "common.js").read_text()
     for route in ROUTES:
         assert f'["{route}"' in common
