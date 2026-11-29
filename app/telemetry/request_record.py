@@ -15,7 +15,7 @@ from __future__ import annotations
 import json
 import logging
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from opentelemetry import trace
 
@@ -27,6 +27,9 @@ from app.telemetry.tracing import (
     set_cache_outcome,
     set_gen_ai_attributes,
 )
+
+if TYPE_CHECKING:
+    from app.telemetry.langsmith import LangSmithExporter
 
 log = logging.getLogger("semcache.request")
 
@@ -124,8 +127,12 @@ def record_request(
     *,
     messages: list[Message],
     log_prompts: bool,
+    langsmith: LangSmithExporter | None = None,
 ) -> None:
     """Attach the outcome to the request's span and write one log line for it.
+
+    When a LangSmith exporter is given, the request is queued there as well; the
+    prompt goes with it only under the same log_prompts switch as the log line.
 
     A request that ended in an error has no cache status, so only the gen_ai
     attributes go on its span, plus the error code under error.type, which is
@@ -159,3 +166,5 @@ def record_request(
 
     level = logging.WARNING if outcome.error_code else logging.INFO
     log.log(level, json.dumps(_log_fields(span, outcome, messages, log_prompts), sort_keys=True))
+    if langsmith is not None:
+        langsmith.record(outcome, messages if log_prompts else None)

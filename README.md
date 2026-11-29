@@ -391,6 +391,9 @@ Every value is read from the environment. There are no constants in code, so a b
 | `SEMCACHE_BREAKER_BACKOFF_CEILING` | `60.0` | Cap that exponential growth stops at. |
 | `SEMCACHE_EMBEDDING_MODEL` | `all-MiniLM-L6-v2` | Encoder baked into the image at build time. |
 | `SEMCACHE_LOG_PROMPTS` | `false` | Whether prompt text reaches the logs. Development only, since prompts are caller data. |
+| `SEMCACHE_LANGSMITH_ENABLED` | `false` | Send each chat request to LangSmith as a run, in the background. Needs `LANGSMITH_API_KEY`; refuses to start without one. Prompt text goes up only when `SEMCACHE_LOG_PROMPTS` is on. |
+| `SEMCACHE_LANGSMITH_PROJECT` | `semcache-router` | The LangSmith project the runs land in. |
+| `SEMCACHE_LANGSMITH_ENDPOINT` | `https://api.smith.langchain.com` | LangSmith's API address, for the EU region or a self-hosted instance. |
 
 
 ## Repository structure

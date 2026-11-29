@@ -169,6 +169,19 @@ class Settings(BaseSettings):
     # when this is switched on deliberately in a development configuration.
     log_prompts: bool = False
 
+    # LangSmith. Off by default. When on, each chat request is sent there as a run,
+    # in the background, so live traffic can be browsed next to the offline
+    # benchmark. The key is read under LangSmith's own name as well as the prefixed
+    # one. Prompt text goes up only when log_prompts is on, as with the log line.
+    langsmith_enabled: bool = False
+    langsmith_api_key: str | None = Field(
+        default=None,
+        repr=False,
+        validation_alias=AliasChoices("LANGSMITH_API_KEY", "SEMCACHE_LANGSMITH_API_KEY"),
+    )
+    langsmith_project: str = Field(default="semcache-router", min_length=1)
+    langsmith_endpoint: str = "https://api.smith.langchain.com"
+
     # Metrics. The latency lists are capped at this many samples; exact
     # percentiles are then computed over the most recent N records rather than
     # since process start.  A larger window gives more accurate long-run
@@ -296,6 +309,13 @@ class Settings(BaseSettings):
             raise ValueError(
                 "routing_cheap_model is required when routing_enabled=True"
             )
+        return self
+
+    @model_validator(mode="after")
+    def _langsmith_needs_a_key_when_enabled(self) -> Settings:
+        """Refuse to start with LangSmith on and no key, rather than drop every run."""
+        if self.langsmith_enabled and not self.langsmith_api_key:
+            raise ValueError("langsmith_api_key is required when langsmith_enabled=True")
         return self
 
     @model_validator(mode="after")
