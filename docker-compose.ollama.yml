@@ -9,11 +9,20 @@
 #
 # The port is not published; only the gateway, on the compose network, can reach it.
 # A 1B model needs about 1.5 GB of memory and answers in a few seconds on two CPUs.
+#
+# One model is kept in memory at a time. With two loaded on a 4 GB server, switching
+# between them left almost no free memory and calls ran past the gateway's timeout, which
+# stores nothing, so the question was paid for again. One at a time, kept for 30 minutes,
+# costs a second or two when the model changes and nothing otherwise.
 
 services:
   ollama:
     image: ollama/ollama:0.6.5
     restart: unless-stopped
+    environment:
+      OLLAMA_MAX_LOADED_MODELS: "1"
+      OLLAMA_NUM_PARALLEL: "1"
+      OLLAMA_KEEP_ALIVE: 30m
     volumes:
       - ollama:/root/.ollama
     healthcheck:
