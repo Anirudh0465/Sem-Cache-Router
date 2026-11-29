@@ -144,6 +144,9 @@ class ChatCompletionResponse(BaseModel):
     semcache_status: CacheStatus
     semcache_similarity: float | None = None
     semcache_tokens: TokenReport | None = None
+    # The model that produced this answer. On a cache hit it can differ from the model
+    # asked for, when answers are shared across models; see cache_across_models.
+    semcache_answered_by: str | None = None
 
 
 class ErrorDetail(BaseModel):
