@@ -6,62 +6,40 @@
 <title>Sem-Cache-Router</title>
 <link rel="stylesheet" href="/static/css/app.css">
 <!--
-  Try it: the one page with an input. Type a prompt, attach an image or a PDF, and see
-  where the answer came from, how many tokens it used, and how many the cache saved.
-  Plain JavaScript, no framework, nothing loaded from outside; every value from the
-  gateway is written as text, never as markup.
+  Chat: the one page with an input. Pick a model, ask, attach an image or a PDF, and every
+  answer comes with a receipt: tokens estimated before sending, tokens burned, tokens saved.
+  Plain JavaScript, nothing loaded from outside; every value from the gateway is written
+  as text, never as markup.
 -->
 </head>
 <body>
 <header class="bar" id="bar"></header>
 
 <main class="page narrow">
-  <div class="intro">
-    <h1>Ask the gateway</h1>
-    <p>Type a prompt, and attach an image or a PDF if you like. Ask the same thing again, or in other
-       words, and watch the tokens the cache saves.</p>
+  <div class="row between" style="margin-bottom: 8px">
+    <div class="kicker" style="margin: 0">Chat through the cache</div>
+    <span class="result-line"><span id="chat-totals"></span> <button type="button" class="link" id="new-chat">New chat</button></span>
   </div>
 
-  <div class="stack">
-    <section class="panel">
-      <div class="panel-body">
-        <form id="ask-form">
-          <textarea id="prompt" placeholder="Type a prompt" aria-label="Prompt" required></textarea>
-          <div class="drop" id="drop">
-            <button type="button" class="small" id="attach">Attach image or PDF</button>
-            <span>or drop files here. PNG, JPEG, GIF, WebP and PDF, up to 3 MB each.</span>
-            <input type="file" id="picker" accept="image/png,image/jpeg,image/gif,image/webp,application/pdf"
-                   multiple hidden>
-          </div>
-          <div class="files" id="files"></div>
-          <div class="row between" style="margin-top: 16px">
-            <label class="check"><input type="checkbox" id="skip"> Skip the cache, ask the provider directly</label>
-            <button type="submit" class="primary" id="send">Send</button>
-          </div>
-        </form>
-      </div>
-    </section>
+  <div class="thread" id="thread" aria-live="polite"></div>
 
-    <section class="panel" id="result" hidden>
-      <div class="panel-body" id="result-body"></div>
-    </section>
-
-    <section class="panel">
-      <div class="panel-head">
-        <h2>This session</h2>
-        <span><button type="button" class="link" id="clear">Clear</button></span>
+  <form class="composer" id="ask-form">
+    <div class="composer-box" id="box">
+      <div class="files" id="files"></div>
+      <textarea id="prompt" rows="1" placeholder="Message the gateway" aria-label="Message" required></textarea>
+      <div class="composer-tools">
+        <button type="button" class="small" id="attach" title="PNG, JPEG, GIF, WebP or PDF, up to 15 MB">Attach</button>
+        <input type="file" id="picker" accept="image/png,image/jpeg,image/gif,image/webp,application/pdf" multiple hidden>
+        <select id="model" aria-label="Model"></select>
+        <label class="check"><input type="checkbox" id="remember"> Remember this chat</label>
+        <label class="check"><input type="checkbox" id="skip"> Skip the cache</label>
+        <span class="spacer"></span>
+        <button type="submit" class="primary" id="send">Send</button>
       </div>
-      <div class="panel-body" id="totals"></div>
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th>Prompt</th><th>Result</th><th class="r">Billed</th><th class="r">Saved</th></tr></thead>
-          <tbody id="session"></tbody>
-        </table>
-      </div>
-    </section>
-  </div>
+    </div>
+  </form>
 
-  <footer id="footer">Answers come from whichever provider the gateway is configured with.</footer>
+  <footer id="footer"></footer>
 </main>
 
 <script type="module" src="/static/js/try.js"></script>
