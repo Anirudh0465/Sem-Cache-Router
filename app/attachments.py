@@ -30,10 +30,13 @@ import io
 import math
 import struct
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Literal
 
 from pydantic import BaseModel
 from redis.asyncio import Redis
+
+from app.models import AttachmentTokens, Message
 
 # Counts the tokens of a text and says whether the count is exact (a real tokenizer)
 # or the character rule it falls back to.
@@ -245,6 +248,75 @@ async def process(
     raise AttachmentError(
         "Only PNG, JPEG, GIF, WebP and PDF files are supported.", unsupported=True
     )
+
+
+# --- attached to one request -----------------------------------------------
+
+
+def scope_of(ids: list[str]) -> str:
+    """A short name for a set of files, the same whatever order they were attached in."""
+    if not ids:
+        return ""
+    return hashlib.sha256("\n".join(sorted(set(ids))).encode()).hexdigest()[:16]
+
+
+def augment(messages: list[Message], files: list[Processed]) -> list[Message]:
+    """The conversation with each file written into its last user message.
+
+    A PDF's text follows the question under a header; an image, which cannot become
+    text, is described by its size and the start of its hash, which puts its identity
+    in the cache key. The question always comes first, so a provider that sees only
+    text, and the stub, can tell it from the attachments.
+    """
+    if not files:
+        return messages
+    blocks = []
+    for number, file in enumerate(files, start=1):
+        if file.kind == "pdf":
+            body = file.text or "(no readable text)"
+            header = f"[Attachment {number}: {file.filename}, PDF, {file.pages} pages]"
+            blocks.append(f"{header}\n{body}")
+        else:
+            blocks.append(
+                f"[Attachment {number}: {file.filename}, image {file.width}x{file.height}, "
+                f"id {file.id[:12]}]"
+            )
+    target = max(
+        (i for i, m in enumerate(messages) if m.role == "user"), default=len(messages) - 1
+    )
+    extended = list(messages)
+    extended[target] = Message(
+        role=messages[target].role,
+        content=messages[target].content + "\n\n" + "\n\n".join(blocks),
+    )
+    return extended
+
+
+@dataclass(frozen=True)
+class Attached:
+    """The files a request refers to, and the question as the user asked it.
+
+    question is the conversation before the files were written into it. The semantic
+    tier embeds that, not the augmented text: a document would swamp the few words of
+    the question in the embedding, and two different questions about one document
+    would look alike. scope names the files, so a semantic hit can only come from an
+    entry made with the same files.
+    """
+
+    files: list[Processed]
+    question: list[Message]
+    scope: str
+
+    @property
+    def image_tokens(self) -> int:
+        return sum(file.tokens for file in self.files if file.kind == "image")
+
+    def listing(self) -> list[AttachmentTokens]:
+        return [
+            AttachmentTokens(id=f.id, name=f.filename, kind=f.kind, tokens=f.tokens,
+                             estimated=f.estimated)
+            for f in self.files
+        ]
 
 
 # --- storage ----------------------------------------------------------------

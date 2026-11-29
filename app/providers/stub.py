@@ -66,7 +66,14 @@ class StubProvider(LLMProvider):
             )
 
         prompt = request.messages[-1].content
-        content = f"Stub answer to: {prompt}"
+        # Attached files are written after the question, under "[Attachment n: ...]"
+        # headers; the stub answers the question and says how many files came with it,
+        # and never repeats a document back.
+        question, marker, attached = prompt.partition("\n\n[Attachment ")
+        content = f"Stub answer to: {question}"
+        if marker:
+            count = 1 + attached.count("\n\n[Attachment ")
+            content += f" (with {count} attachment{'s' if count != 1 else ''})"
 
         prompt_tokens = self.estimate_tokens(request.messages)
         completion_tokens = max(1, len(content) // 4)

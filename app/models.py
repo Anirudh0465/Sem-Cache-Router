@@ -70,6 +70,11 @@ class ChatCompletionRequest(BaseModel):
     max_tokens: int | None = None
     stream: bool = False
 
+    # Ids returned by POST /v1/attachments. The files are read at upload, so a chat
+    # request stays a short JSON document; what each id stands for is added to the
+    # last user message before anything else looks at it.
+    attachments: list[str] = Field(default_factory=list, max_length=5)
+
 
 class Usage(BaseModel):
     """Token counts as reported by the provider, the basis for cost and reconciliation."""
@@ -85,6 +90,36 @@ class Choice(BaseModel):
     index: int = 0
     message: Message
     finish_reason: str | None = "stop"
+
+
+class AttachmentTokens(BaseModel):
+    """One attached file and what it adds to a prompt, in tokens."""
+
+    id: str
+    name: str
+    kind: str
+    tokens: int
+    estimated: bool
+
+
+class TokenReport(BaseModel):
+    """What one request cost in tokens, and what the cache saved.
+
+    prompt and completion are what the provider reported for the answer; images is the
+    estimate for attached images, which a text only provider cannot see and so never
+    counts. total is the sum of the three. A request answered by a provider is billed
+    its total. A request answered from either cache is billed nothing and saved its
+    total, so on a semantic hit saved is the original answer's usage, which stands in
+    for what a fresh answer to this wording would have cost.
+    """
+
+    prompt: int
+    completion: int
+    images: int = 0
+    total: int
+    billed: int
+    saved: int
+    files: list[AttachmentTokens] = Field(default_factory=list)
 
 
 class ChatCompletionResponse(BaseModel):
@@ -103,6 +138,7 @@ class ChatCompletionResponse(BaseModel):
     # misleading.
     semcache_status: CacheStatus
     semcache_similarity: float | None = None
+    semcache_tokens: TokenReport | None = None
 
 
 class ErrorDetail(BaseModel):
