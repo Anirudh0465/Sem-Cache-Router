@@ -323,3 +323,21 @@ async def test_the_stub_answers_the_question_and_counts_the_files(
 
     request = ChatCompletionRequest(model="m", messages=[Message(role="user", content=content)])
     assert (await StubProvider().complete(request)).message.content == answer
+
+
+# --- the estimate made before the call --------------------------------------
+
+
+def test_every_answer_reports_what_was_reserved_up_front(rig: Rig) -> None:
+    miss = rig.ask("a plain question")["semcache_tokens"]
+    hit = rig.ask("a plain question")["semcache_tokens"]
+    bypass = rig.ask("a plain question", no_cache=True)["semcache_tokens"]
+    assert rig.limiter.estimates == [miss["estimated"], hit["estimated"], bypass["estimated"]]
+    assert all(isinstance(r["estimated"], int) and r["estimated"] > 0 for r in (miss, hit, bypass))
+
+
+def test_the_estimate_counts_attached_images_too(rig: Rig) -> None:
+    plain = rig.ask("a plain question")["semcache_tokens"]["estimated"]
+    image_id = rig.upload(png(1024, 1024), "p.png")["id"]
+    with_image = rig.ask("a plain question", image_id)
+    assert with_image["semcache_tokens"]["estimated"] >= plain + 765
