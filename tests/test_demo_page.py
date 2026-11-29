@@ -137,3 +137,17 @@ def test_the_shared_header_links_every_page() -> None:
     common = (STATIC / "js" / "common.js").read_text()
     for route in ROUTES:
         assert f'["{route}"' in common
+
+
+def test_a_failed_answer_can_be_retried_and_a_shared_answer_names_its_model() -> None:
+    script = (STATIC / "js" / "try.js").read_text()
+    assert "retryRow" in script and '"Retry"' in script
+    assert "Answered earlier by" in script and "answeredBy" in script
+
+
+def test_replies_are_capped_and_the_model_picker_is_locked_while_waiting() -> None:
+    common = (STATIC / "js" / "common.js").read_text()
+    assert "max_tokens: maxTokens" in common and "REPLY_LIMIT" in common
+    script = (STATIC / "js" / "try.js").read_text()
+    assert '$("model").disabled = true' in script and '$("model").disabled = false' in script
+    assert '$("model").value = chosenModel()' in script
