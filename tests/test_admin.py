@@ -186,3 +186,48 @@ async def test_a_delete_that_fails_midway_reports_tier2_unavailable(
 
 def test_the_admin_key_is_not_shown_in_settings_repr(settings: Settings) -> None:
     assert ADMIN_KEY not in repr(_settings(settings, ADMIN_KEY))
+
+
+def test_entries_lists_what_both_tiers_hold_newest_first(admin: TestClient) -> None:
+    _ask(admin, "first question")
+    _ask(admin, "second question")
+    body = admin.get("/admin/cache/entries", headers=ADMIN).json()
+    assert body["tier2_state"] == "ok"
+    assert {row["question"] for row in body["tier1"]} == {"first question", "second question"}
+    assert {row["question"] for row in body["tier2"]} == {"first question", "second question"}
+    assert all(row["with_files"] is False for row in body["tier2"])
+    first = body["tier1"][0]
+    assert {"model", "tokens", "hits", "created_at", "expires_at"} <= set(first)
+    assert "response_body" not in first and "answer" not in first
+
+
+def test_entries_count_hits_without_adding_one(admin: TestClient) -> None:
+    _ask(admin, "first question")
+    _ask(admin, "first question")
+    before = admin.get("/admin/cache/entries", headers=ADMIN).json()["tier1"][0]["hits"]
+    again = admin.get("/admin/cache/entries", headers=ADMIN).json()["tier1"][0]["hits"]
+    assert before == again == 1
+
+
+def test_entries_are_limited_and_shortened(
+    admin: TestClient, mapping_embedder: MappingEmbedder
+) -> None:
+    for n in range(4):
+        text = f"question {n} " + "long " * 80
+        mapping_embedder.register(text.strip(), unit_vector_at(0.3 * (n + 1)))
+        _ask(admin, text)
+    body = admin.get("/admin/cache/entries?limit=2", headers=ADMIN).json()
+    assert len(body["tier1"]) == 2
+    assert all(len(row["question"]) <= 140 for row in body["tier1"])
+    assert admin.get("/admin/cache/entries?limit=0", headers=ADMIN).status_code == 400
+    assert admin.get("/admin/cache/entries?limit=201", headers=ADMIN).status_code == 400
+
+
+def test_entries_need_the_admin_key(admin: TestClient) -> None:
+    assert admin.get("/admin/cache/entries").status_code == 401
+    assert admin.get("/admin/cache/entries", headers=CALLER).status_code == 403
+
+
+def test_entries_are_empty_on_an_empty_cache(admin: TestClient) -> None:
+    body = admin.get("/admin/cache/entries", headers=ADMIN).json()
+    assert body == {"tier1": [], "tier2": [], "tier2_state": "ok"}
