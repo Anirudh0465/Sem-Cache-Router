@@ -54,6 +54,10 @@ SHORT_SIDE = 768
 
 PDF_MAGIC = b"%PDF-"
 
+# How much of a PDF's text is returned to the caller, so a page can show that the file
+# was actually read. The full text stays in the store.
+PREVIEW_CHARACTERS = 600
+
 
 class AttachmentError(Exception):
     """A file the gateway cannot use, with a reason fit to show the caller."""
@@ -81,8 +85,10 @@ class Processed(BaseModel):
     text: str = ""
 
     def summary(self) -> dict[str, object]:
-        """What the caller is told: everything except the extracted text."""
-        return self.model_dump(exclude={"text"})
+        """What the caller is told: everything except the text, plus the start of it."""
+        summary = self.model_dump(exclude={"text"})
+        summary["preview"] = " ".join(self.text[:PREVIEW_CHARACTERS].split())
+        return summary
 
 
 def file_id(data: bytes) -> str:
