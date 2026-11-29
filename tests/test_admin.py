@@ -231,3 +231,10 @@ def test_entries_need_the_admin_key(admin: TestClient) -> None:
 def test_entries_are_empty_on_an_empty_cache(admin: TestClient) -> None:
     body = admin.get("/admin/cache/entries", headers=ADMIN).json()
     assert body == {"tier1": [], "tier2": [], "tier2_state": "ok"}
+
+
+def test_entries_name_the_model_that_answered_in_both_tiers(admin: TestClient) -> None:
+    _ask(admin, "first question")
+    body = admin.get("/admin/cache/entries", headers=ADMIN).json()
+    assert body["tier1"][0]["model"] == "gpt-4o-mini"
+    assert body["tier2"][0]["model"] == "gpt-4o-mini"
