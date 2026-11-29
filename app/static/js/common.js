@@ -60,16 +60,21 @@ export async function getJSON(url) {
 // and the gateway's estimate (which prices the reply by this cap) is closer to the truth.
 const REPLY_LIMIT = 300;
 
+// Small local models ramble, and on two CPUs every extra sentence is seconds of waiting and
+// tokens burned. The console asks for short answers; API callers are not affected.
+const BREVITY = { role: "system", content: "Answer concisely, in at most four sentences." };
+
 export async function send(
   question,
-  { bypass = false, attachments = [], model = chosenModel(), history = [], maxTokens = REPLY_LIMIT } = {},
+  { bypass = false, attachments = [], model = chosenModel(), history = [], maxTokens = REPLY_LIMIT, brief = true } = {},
 ) {
   const started = performance.now();
   const result = { question, model, answeredBy: null, status: "error", answer: "", similarity: null, tokens: null,
                    left: null, wait: null, ms: 0, files: attachments.length };
   const headers = { "Content-Type": "application/json", ...KEY };
   if (bypass) headers["Cache-Control"] = "no-cache";
-  const request = { model, max_tokens: maxTokens, messages: [...history, { role: "user", content: question }] };
+  const messages = [...(brief ? [BREVITY] : []), ...history, { role: "user", content: question }];
+  const request = { model, max_tokens: maxTokens, messages };
   if (attachments.length) request.attachments = attachments;
   try {
     const response = await fetch("/v1/chat/completions", {
