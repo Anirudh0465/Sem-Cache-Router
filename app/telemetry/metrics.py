@@ -36,6 +36,8 @@ class Metrics:
         self.tier2_hits = 0
         self.misses = 0
         self.cache_bypassed = 0
+        self.tokens_billed_total = 0
+        self.tokens_saved_total = 0
         self.tier2_unavailable = 0
         self.throttled_requests = 0
         self.breaker_failovers = 0
@@ -55,6 +57,12 @@ class Metrics:
         """Count a Tier 2 semantic cache hit."""
         with self._lock:
             self.tier2_hits += 1
+
+    def record_tokens(self, *, billed: int, saved: int) -> None:
+        """Add one request's tokens: what the provider billed, and what the cache saved."""
+        with self._lock:
+            self.tokens_billed_total += billed
+            self.tokens_saved_total += saved
 
     def record_bypass(self) -> None:
         """Count a request that skipped the cache because the caller asked it to.
@@ -154,6 +162,8 @@ class Metrics:
                 "tier2_hits": self.tier2_hits,
                 "misses": self.misses,
                 "cache_bypassed": self.cache_bypassed,
+                "tokens_billed_total": self.tokens_billed_total,
+                "tokens_saved_total": self.tokens_saved_total,
                 "tier2_unavailable": self.tier2_unavailable,
                 "requests_total": requests_total,
                 "hit_ratio": hit_ratio,
@@ -206,6 +216,9 @@ class Metrics:
                [("", s["breaker_failovers"])])
         metric("semcache_tier2_evicted_total", "counter", "Expired Tier 2 entries removed.",
                [("", s["tier2_evicted_total"])])
+        metric("semcache_tokens_total", "counter", "Tokens by who paid: the provider or the cache.",
+               [('{kind="billed"}', s["tokens_billed_total"]),
+                ('{kind="saved"}', s["tokens_saved_total"])])
         metric("semcache_provider_spend_usd_total", "counter", "Provider cost, in US dollars.",
                [("", s["total_provider_spend_usd"])])
         metric("semcache_routed_requests_total", "counter", "Requests by model routing outcome.",
