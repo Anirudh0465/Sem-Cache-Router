@@ -156,6 +156,13 @@ function botMessage(result, question) {
   msg.append(meta);
   const where = WHERE[result.status];
   if (where) msg.append(el("div", "caption", where(result)));
+  if (result.check === "confirmed") {
+    msg.append(el("div", "caption",
+      "A similar question was stored, and a check confirmed it has the same answer, so the stored answer was served."));
+  } else if (result.check === "rejected") {
+    msg.append(el("div", "caption",
+      "A similar question was stored, but a check said the answers differ, so the model answered afresh."));
+  }
   if (result.answeredBy && result.answeredBy !== result.model && result.status !== "bypass") {
     msg.append(el("div", "caption",
       `Answered earlier by ${result.answeredBy}, so asking ${result.model} cost nothing.`));
