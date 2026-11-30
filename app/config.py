@@ -57,6 +57,18 @@ class Settings(BaseSettings):
     # the point of a cache that exists so the same question is not paid for twice. Off,
     # every model keeps its own answers. Either way a response says which model answered.
     cache_across_models: bool = True
+
+    # Verified semantic matches. A similar question is only worth serving the stored answer
+    # to if the two really have the same answer, and a similarity score cannot tell "whi
+    # jeff bezos" from "who is jeff bezos" any better than from "who is elon musk". With
+    # this on, a match at or above semantic_verify_floor (below similarity_threshold, so
+    # typos and loose rewordings are considered) is put to a model as one short yes or no
+    # question before its answer is served, and the tokens that costs are shown. A check
+    # that fails, times out or is unclear counts as no. Off by default because it spends
+    # tokens on the verifier. The verifier is the model asked for unless one is named.
+    semantic_verify: bool = False
+    semantic_verify_floor: float = Field(default=0.75, ge=0.0, le=1.0)
+    semantic_verifier_model: str | None = None
     cache_ttl_seconds: int = Field(default=3600, gt=0)
 
     # Admission control. Off by default, like Tier 2: with it off the gateway
@@ -363,6 +375,13 @@ class Settings(BaseSettings):
             raise ValueError(
                 "routing_cheap_model is required when routing_enabled=True"
             )
+        return self
+
+    @model_validator(mode="after")
+    def _verify_floor_below_threshold(self) -> Settings:
+        """The candidates a check considers must start below what is served without one."""
+        if self.semantic_verify and self.semantic_verify_floor >= self.similarity_threshold:
+            raise ValueError("semantic_verify_floor must be below similarity_threshold")
         return self
 
     @model_validator(mode="after")

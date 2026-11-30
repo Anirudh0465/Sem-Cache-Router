@@ -39,6 +39,8 @@ class Metrics:
         self.tokens_billed_total = 0
         self.tokens_saved_total = 0
         self.tier2_unavailable = 0
+        self.tier2_verified = 0
+        self.tier2_rejected = 0
         self.throttled_requests = 0
         self.breaker_failovers = 0
         self.tier2_evicted_total = 0
@@ -89,6 +91,16 @@ class Metrics:
         """
         with self._lock:
             self.tier2_unavailable += 1
+
+    def record_tier2_verified(self) -> None:
+        """Count a similar question whose stored answer a check confirmed."""
+        with self._lock:
+            self.tier2_verified += 1
+
+    def record_tier2_rejected(self) -> None:
+        """Count a similar question whose stored answer a check refused to serve."""
+        with self._lock:
+            self.tier2_rejected += 1
 
     def record_throttled(self) -> None:
         """Count a request rejected by the rate limiter."""
@@ -165,6 +177,8 @@ class Metrics:
                 "tokens_billed_total": self.tokens_billed_total,
                 "tokens_saved_total": self.tokens_saved_total,
                 "tier2_unavailable": self.tier2_unavailable,
+                "tier2_verified": self.tier2_verified,
+                "tier2_rejected": self.tier2_rejected,
                 "requests_total": requests_total,
                 "hit_ratio": hit_ratio,
                 "tier1_hit_ratio": tier1_hit_ratio,
@@ -210,6 +224,10 @@ class Metrics:
                [("", s["cache_bypassed"])])
         metric("semcache_tier2_unavailable_total", "counter", "Requests that found Tier 2 down.",
                [("", s["tier2_unavailable"])])
+        metric("semcache_tier2_verified_total", "counter", "Similar questions a check confirmed.",
+               [("", s["tier2_verified"])])
+        metric("semcache_tier2_rejected_total", "counter", "Similar questions a check refused.",
+               [("", s["tier2_rejected"])])
         metric("semcache_throttled_requests_total", "counter", "Requests the rate limiter refused.",
                [("", s["throttled_requests"])])
         metric("semcache_breaker_failovers_total", "counter", "Requests rerouted by the breaker.",
