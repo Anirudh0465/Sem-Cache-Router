@@ -23,7 +23,8 @@ STORED = "who is jeff bezos"
 TYPO = "whi jeff bezos"                  # inside the band: below the threshold, above the floor
 LOOKALIKE = "who is jeff bozos"          # above the threshold, and a different person
 FAR = "who is elon musk"                 # below the floor
-IDENTICAL = "who is Jeff Bezos"          # the same words to the embedder
+IDENTICAL = "who is Jeff Bezos"          # the same words, cased differently
+SWAPPED = "who is bezos jeff"            # the same words in another order: scores like a copy
 
 
 class Checker(StubProvider):
@@ -73,7 +74,7 @@ def semantic(
     fake_clock: FakeClock,
 ) -> SemanticCache:
     for text, cosine in ((STORED, None), (TYPO, 0.82), (LOOKALIKE, 0.94), (FAR, 0.5),
-                         (IDENTICAL, 0.999)):
+                         (IDENTICAL, 0.999), (SWAPPED, 0.998)):
         mapping_embedder.register(text, base_vector() if cosine is None else unit_vector_at(cosine))
     return SemanticCache(chroma_factory, mapping_embedder, collection_name=collection_name,
                          ttl_seconds=60, threshold=0.90, verify_floor=0.75, clock=fake_clock)
@@ -141,7 +142,7 @@ def test_a_match_below_the_floor_is_not_checked(client: TestClient, provider: Ch
     assert provider.checks == []
 
 
-def test_wording_the_embedder_cannot_tell_apart_needs_no_check(
+def test_the_same_words_need_no_check(
     client: TestClient, provider: Checker
 ) -> None:
     ask(client, STORED)
@@ -352,3 +353,13 @@ async def test_a_refusal_stands_when_the_same_request_looks_again(
     state = client.app.state  # type: ignore[attr-defined]
     assert await _checked(state, payload, attached, outcome, match) is None
     assert provider.checks == []
+
+
+def test_the_same_words_in_another_order_are_still_checked_however_alike_they_score(
+    client: TestClient, provider: Checker
+) -> None:
+    ask(client, STORED)
+    provider.replies = ["NO"]
+    swapped = ask(client, SWAPPED)
+    assert swapped["semcache_status"] == "miss" and swapped["semcache_check"] == "rejected"
+    assert len(provider.checks) == 1
