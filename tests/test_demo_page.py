@@ -156,3 +156,12 @@ def test_replies_are_capped_and_the_model_picker_is_locked_while_waiting() -> No
 def test_the_console_asks_for_short_answers_and_the_page_can_opt_out() -> None:
     common = (STATIC / "js" / "common.js").read_text()
     assert "BREVITY" in common and "brief = true" in common and "brief ? [BREVITY] : []" in common
+
+
+def test_the_receipt_and_captions_show_the_match_check() -> None:
+    common = (STATIC / "js" / "common.js").read_text()
+    assert "Checking the match" in common and "Net saved" in common
+    assert "body.semcache_check" in common
+    script = (STATIC / "js" / "try.js").read_text()
+    assert 'result.check === "confirmed"' in script and 'result.check === "rejected"' in script
+    assert 'trap.check === "rejected"' in (STATIC / "js" / "risks.js").read_text()
