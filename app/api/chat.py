@@ -529,8 +529,13 @@ async def _lookup(
     return None
 
 
-# Wording this close needs no check: it is the same question, spelled the same way.
-SAME_WORDS = 0.995
+def _same_words(stored: str, asked: str) -> bool:
+    """Whether two questions are the same words in the same order, ignoring case and spacing.
+
+    Similarity cannot stand in for this: "Delhi to London" and "London to Delhi" score 0.996
+    because the embedding sees the same words, and they have different answers.
+    """
+    return " ".join(stored.lower().split()) == " ".join(asked.lower().split())
 
 
 async def _checked(
@@ -548,13 +553,14 @@ async def _checked(
     """
     if outcome.check == "rejected":
         return None
-    if match.similarity >= SAME_WORDS:
+    asked = prompt_text(attached.question)
+    if _same_words(match.stored_question, asked):
         return match
     verdict = await same_question(
         state,
         state.settings.semantic_verifier_model or payload.model,
         match.stored_question,
-        prompt_text(attached.question),
+        asked,
     )
     outcome.verification_tokens += verdict.tokens
     if not verdict.same:
