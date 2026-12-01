@@ -53,7 +53,7 @@ const STEPS = [
     lede: "No exact match exists, so the vector index compares meaning. A close enough question gets the stored answer.",
     run: async (model) => [await ask(pair[1], model)],
     after: ([r]) => r.status === "semantic_hit"
-      ? `Result: Semantic hit, similarity ${r.similarity.toFixed(3)}. A different sentence, answered from memory, ${number(r.tokens.saved)} tokens saved.`
+      ? `Result: Semantic hit, similarity ${r.similarity.toFixed(3)}. A different sentence, answered from memory, ${number(r.tokens.saved)} tokens saved${r.check === "confirmed" ? `, after a check cost ${number(r.tokens.verification)}` : ""}.`
       : `Result: ${LABELS[r.status]}. This wording did not clear the similarity threshold, so the model answered.`,
   },
   {
@@ -63,7 +63,7 @@ const STEPS = [
     run: async (model) => [await ask(trap[0], model), await ask(trap[1], model)],
     after: ([, second]) => second.status === "semantic_hit"
       ? `The cache served the first answer to the second question (similarity ${second.similarity.toFixed(3)}). That is a wrong answer, delivered quickly. This is the known weak spot, and the Risks page shows more.`
-      : `This time the second question was ${LABELS[second.status].toLowerCase()}, which is the correct outcome.`,
+      : `This time the second question was ${LABELS[second.status].toLowerCase()}${second.check === "rejected" ? ", because a check said the answers differ" : ""}, which is the correct outcome.`,
   },
   {
     label: "No cache",

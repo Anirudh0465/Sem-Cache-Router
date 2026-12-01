@@ -33,7 +33,8 @@
           <li>A higher threshold does not help: every wrong pair here scores above 0.92, while real paraphrases
               score about 0.90 to 0.94.</li>
           <li>Send <span class="num">Cache-Control: no-cache</span> for prompts where a wrong answer is costly.</li>
-          <li>Not built yet: compare numbers and names before serving a hit, or have a second model verify the match.</li>
+          <li>With <span class="num">SEMCACHE_SEMANTIC_VERIFY</span> on, a model checks each similar question before its answer is served, and these cases are refused. The check costs tokens, shown on the receipt.</li>
+          <li>Not built yet: compare numbers and names before serving a hit, without a model.</li>
         </ul>
       </div>
     </section>

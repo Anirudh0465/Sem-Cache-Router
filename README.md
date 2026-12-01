@@ -53,6 +53,14 @@ FAILED (502)
 
 The rate limiter deliberately runs before the cache rather than after it. Serving cache hits for free sounds generous, but it makes a caller's budget depend on what's sitting in a cache they don't control, so the same caller sending the same traffic could be admitted or refused depending on what someone unrelated did a minute ago. A budget that unpredictable isn't really a budget. The price of this choice is that a caller at their limit gets refused an answer that was already paid for, and that's accepted on purpose.
 
+## Verified semantic matches
+
+A similarity score says how alike two sentences are, not whether they have the same answer: "whi jeff bezos" scores 0.82 against "who is jeff bezos", and "5 mg" scores 0.94 against "50 mg". With `SEMCACHE_SEMANTIC_VERIFY=true`, a similar stored question (from `SEMCACHE_SEMANTIC_VERIFY_FLOOR`, default 0.75, upwards, including matches above the threshold) is put to a model as one short yes or no question before its stored answer is served. A yes serves the stored answer; a no, an error or an unclear reply answers the question afresh.
+
+The check costs tokens (about 50 to 70 in practice) and one round trip, shown on the receipt as "Checking the match", with a net figure. It pays when the stored answer is longer than the check. The same words in the same order skip the check; the same words in another order do not, because the embedding cannot see word order. A confirmed wording is remembered, so asking it again needs no check. Instructions (system messages) are kept out of the comparison and act as scope, so they cannot inflate a score.
+
+Measured on a hosted verifier (`gemini-3.1-flash-lite`) against the seven look-alike cases on the Risks page and six typos and rewordings: all six were served from cache, and every look-alike that completed was refused, including the direction case (Delhi to London) that scores 0.996. Requests that failed because the provider returned errors are not counted. A verifier can be wrong in both directions; a doubtful check costs one fresh answer, never a silent wrong one.
+
 ## Cache design
 
 Two tiers, because embedding is the expensive part of a lookup. A single semantic tier would have to embed every incoming request before it could decide anything at all, including requests that are word for word repeats of something answered a minute ago. Literal repeats are common in real traffic. Tier 1 catches them with a hash lookup in about a millisecond, and only a Tier 1 miss pays for embedding and vector search.

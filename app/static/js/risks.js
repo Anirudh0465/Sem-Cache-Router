@@ -39,6 +39,10 @@ function judge(c, trap) {
     return ["bad", `Wrong answer served. The second prompt was answered with the first one's answer ` +
                    `(similarity ${trap.similarity.toFixed(3)}).`, true];
   }
+  if (trap.status === "miss" && trap.check === "rejected") {
+    return ["good", "Caught: a similar question was stored, and the check said the answers differ, " +
+                    "so the model answered afresh.", false];
+  }
   if (trap.status === "miss") {
     if (chromaState !== "ok") {
       const would = threshold !== null && c.score >= threshold;

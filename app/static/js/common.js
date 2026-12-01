@@ -70,7 +70,7 @@ export async function send(
 ) {
   const started = performance.now();
   const result = { question, model, answeredBy: null, status: "error", answer: "", similarity: null, tokens: null,
-                   left: null, wait: null, ms: 0, files: attachments.length };
+                   left: null, wait: null, ms: 0, files: attachments.length, check: null };
   const headers = { "Content-Type": "application/json", ...KEY };
   if (bypass) headers["Cache-Control"] = "no-cache";
   const messages = [...(brief ? [BREVITY] : []), ...history, { role: "user", content: question }];
@@ -88,6 +88,7 @@ export async function send(
       result.similarity = body.semcache_similarity;
       result.tokens = body.semcache_tokens;
       result.answeredBy = body.semcache_answered_by;
+      result.check = body.semcache_check;
     } else if (response.status === 429) {
       result.status = "throttled";
       result.wait = response.headers.get("retry-after");
@@ -282,6 +283,14 @@ export function receipt(tokens, status) {
   slip.append(line("Total tokens", number(tokens.total), "total"));
   slip.append(line("Burned (billed)", number(tokens.billed), "burned"));
   slip.append(line("Saved by the cache", number(tokens.saved), "saved"));
+  if (tokens.verification) {
+    slip.append(el("div", "rule"));
+    slip.append(line("Checking the match", number(tokens.verification)));
+    if (tokens.saved) {
+      const net = tokens.saved - tokens.verification;
+      slip.append(line("Net saved", `${net < 0 ? "-" : ""}${number(Math.abs(net))}`, "saved"));
+    }
+  }
   if (tokens.estimated && tokens.billed) {
     const gap = tokens.billed - tokens.estimated;
     const note = gap === 0 ? "The estimate was exact."
